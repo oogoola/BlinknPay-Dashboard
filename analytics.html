@@ -268,9 +268,16 @@
             }, (error) => showError(name, error)));
 
         let stop = [];
-        $("auth-button").onclick = () => auth.currentUser
-            ? auth.signOut()
-            : auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch((e) => showError("sign-in", e));
+        auth.getRedirectResult().catch((e) => showError("sign-in", e));
+
+        $("auth-button").onclick = () => {
+            if (auth.currentUser) {
+                auth.signOut().catch((e) => showError("sign-out", e));
+            } else {
+                const provider = new firebase.auth.GoogleAuthProvider();
+                auth.signInWithRedirect(provider).catch((e) => showError("sign-in", e));
+            }
+        };
 
         auth.onAuthStateChanged((user) => {
             stop.forEach((unsubscribe) => unsubscribe());
