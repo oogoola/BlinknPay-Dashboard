@@ -8,7 +8,6 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <style>
         .plot { display: flex; height: 12rem; gap: 2px; border-top: 1px solid #1e293b; border-bottom: 1px solid #1e293b; }
         .col { display: flex; flex: 1; min-width: 0; height: 100%; gap: 2px; }
@@ -29,18 +28,15 @@
         <header class="border-b border-slate-800 px-6 py-5 flex items-center justify-between gap-4">
             <div>
                 <h1 class="text-xl font-bold">Platform Analytics</h1>
-                <p id="stream-status" class="text-xs text-slate-400">Not signed in</p>
+                <p id="stream-status" class="text-xs text-slate-400">Connecting...</p>
             </div>
-            <div class="flex items-center gap-3">
-                <span class="md:hidden flex items-center gap-3 text-xs font-semibold text-indigo-400">
-                    <a href="index.html" class="hover:underline">Home</a>
-                    <a href="analytics.html" class="hover:underline">Analytics</a>
-                </span>
-                <button id="auth-button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">Sign in</button>
-            </div>
+            <span class="md:hidden flex items-center gap-3 text-xs font-semibold text-indigo-400">
+                <a href="index.html" class="hover:underline">Home</a>
+                <a href="analytics.html" class="hover:underline">Analytics</a>
+            </span>
         </header>
         <div class="p-6 space-y-6">
-            <p id="status" class="text-sm text-slate-400">Sign in with your admin account to view analytics.</p>
+            <p id="status" class="text-sm text-slate-400">Loading analytics...</p>
             <div id="content" class="space-y-6 hidden">
                 <div id="kpis" class="grid grid-cols-2 xl:grid-cols-4 gap-4"></div>
                 <div id="charts" class="grid grid-cols-1 xl:grid-cols-2 gap-6"></div>
@@ -51,14 +47,15 @@
     <div id="tip" class="hidden fixed z-50 pointer-events-none bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-xs whitespace-pre"></div>
 
     <script>
-        firebase.initializeApp({
-            apiKey: "AIzaSyBuUTCdsv83R8EgSSLUKTiWhCMpiJuRjto",
-            authDomain: "blinknpay.firebaseapp.com",
-            projectId: "blinknpay",
-            appId: "1:358623370620:web:9951ca49e4fdbcc66318f9"
-        });
+        if (!firebase.apps.length) {
+            firebase.initializeApp({
+                apiKey: "AIzaSyBuUTCdsv83R8EgSSLUKTiWhCMpiJuRjto",
+                authDomain: "blinknpay.firebaseapp.com",
+                projectId: "blinknpay",
+                appId: "1:358623370620:web:9951ca49e4fdbcc66318f9"
+            });
+        }
         const db = firebase.firestore();
-        const auth = firebase.auth();
         const $ = (id) => document.getElementById(id);
 
         // ----- Sidebar -----
@@ -179,6 +176,9 @@
             const waiting = names.filter((name) => !data[name]);
             if (waiting.length) return;
 
+            $("status").classList.add("hidden");
+            $("content").classList.remove("hidden");
+
             const { transactions, merchants, users, payout_requests: payouts, revenue_stats: stats } = data;
             const days = lastDays(30);
             const months = lastMonths(12);
@@ -254,40 +254,18 @@
             $("stream-status").textContent = "Live · updated " + new Date().toLocaleTimeString("en-KE", { timeZone: "Africa/Nairobi" });
         }
 
-        // ----- Sign-in and live listeners -----
+        // ----- Live listeners (no sign-in required) -----
         function showError(name, error) {
             console.error(name, error);
             $("status").textContent = `Could not load "${name}": ${error.message}`;
             $("status").classList.remove("hidden");
         }
 
-        const listen = () => ["transactions", "merchants", "users", "payout_requests", "revenue_stats"].map((name) =>
+        ["transactions", "merchants", "users", "payout_requests", "revenue_stats"].forEach((name) => {
             db.collection(name).onSnapshot((snap) => {
                 data[name] = snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
                 render();
-            }, (error) => showError(name, error)));
-
-        let stop = [];
-        auth.getRedirectResult().catch((e) => showError("sign-in", e));
-
-        $("auth-button").onclick = () => {
-            if (auth.currentUser) {
-                auth.signOut().catch((e) => showError("sign-out", e));
-            } else {
-                const provider = new firebase.auth.GoogleAuthProvider();
-                auth.signInWithRedirect(provider).catch((e) => showError("sign-in", e));
-            }
-        };
-
-        auth.onAuthStateChanged((user) => {
-            stop.forEach((unsubscribe) => unsubscribe());
-            Object.keys(data).forEach((key) => delete data[key]);
-            $("status").textContent = "Sign in with your admin account to view analytics.";
-            $("status").classList.toggle("hidden", !!user);
-            $("content").classList.toggle("hidden", !user);
-            $("auth-button").textContent = user ? "Sign out" : "Sign in";
-            $("stream-status").textContent = user ? "Loading..." : "Not signed in";
-            stop = user ? listen() : [];
+            }, (error) => showError(name, error));
         });
     </script>
 </body>
