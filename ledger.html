@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BlinknPay - Ledger Entries</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex">
+    <aside class="w-64 bg-slate-900 border-r border-slate-800 p-6 hidden md:block sticky top-0 h-screen overflow-y-auto">
+        <div class="text-xl font-bold text-indigo-400 mb-8">BlinknPay</div>
+        <nav class="space-y-1">
+            <a href="index.html" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-800"><i data-lucide="layout-dashboard" class="w-5 h-5"></i>Overview</a>
+            <a href="merchant.html" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-800"><i data-lucide="store" class="w-5 h-5"></i>Merchants</a>
+            <a href="customer.html" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-800"><i data-lucide="users" class="w-5 h-5"></i>Customers</a>
+            <a href="rpids.html" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-800"><i data-lucide="radio" class="w-5 h-5"></i>Quad-Channel RPIDs</a>
+            <a href="wallets.html" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-800"><i data-lucide="wallet" class="w-5 h-5"></i>Wallet Ledgers</a>
+            <a href="revenue.html" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-800"><i data-lucide="banknote" class="w-5 h-5"></i>Revenue</a>
+            <a href="ledger.html" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium bg-indigo-600/10 text-indigo-400"><i data-lucide="book-open" class="w-5 h-5"></i>Ledger Entries</a>
+            <a href="analytics.html" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-slate-400 hover:bg-slate-800"><i data-lucide="bar-chart-3" class="w-5 h-5"></i>Analytics</a>
+        </nav>
+    </aside>
+
+    <main class="flex-1 min-w-0">
+        <header class="border-b border-slate-800 px-8 py-5 flex items-center justify-between gap-4">
+            <div>
+                <h1 class="text-xl font-bold">Ledger Entries</h1>
+                <p class="text-xs text-slate-400">Latest 200 records, newest first</p>
+            </div>
+            <button id="auth-button" class="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">Sign in</button>
+        </header>
+        <div class="p-8 space-y-8">
+            <p id="status" class="text-sm text-slate-400">Sign in with your admin account to view this page.</p>
+            <div id="content" class="space-y-8 hidden">
+                <input type="text" id="search" placeholder="Search type, ID, merchant..." class="w-full sm:w-80 bg-slate-900 border border-slate-800 rounded-xl px-4 py-2 text-sm">
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="text-xs uppercase text-slate-400"><tr><th class="p-4">Date</th><th class="p-4">Type</th><th class="p-4">Account</th><th class="p-4">Amount</th><th class="p-4">Details</th></tr></thead>
+                        <tbody id="rows" class="divide-y divide-slate-800"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        firebase.initializeApp({
+            apiKey: "AIzaSyBuUTCdsv83R8EgSSLUKTiWhCMpiJuRjto",
+            authDomain: "blinknpay.firebaseapp.com",
+            projectId: "blinknpay",
+            appId: "1:358623370620:web:9951ca49e4fdbcc66318f9"
+        });
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+        const $ = (id) => document.getElementById(id);
+        const money = (n) => "KES " + (Number(n) || 0).toLocaleString("en-KE", { maximumFractionDigits: 2 });
+        const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+
+        function showError(error) {
+            console.error(error);
+            $("status").textContent = "Could not load data: " + error.message;
+            $("status").classList.remove("hidden");
+        }
+
+        let entries = [];
+
+        const toDate = (e) => {
+            const value = e.createdAt || e.timestamp || e.updatedAt;
+            return value?.toDate ? value.toDate() : new Date(value || 0);
+        };
+
+        function render() {
+            const query = $("search").value.toLowerCase();
+            $("rows").innerHTML = entries
+                .filter((e) => JSON.stringify(e).toLowerCase().includes(query))
+                .slice(0, 200)
+                .map((e) => {
+                    const when = toDate(e);
+                    return `<tr>
+                        <td class="p-4">${when.getTime() ? esc(when.toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })) : "-"}</td>
+                        <td class="p-4">${esc(e.type || e.entryType || "-")}</td>
+                        <td class="p-4 font-mono text-xs">${esc(e.merchantId || e.customerId || e.userId || e.walletId || "-")}</td>
+                        <td class="p-4 font-semibold text-emerald-400">${e.amount === undefined ? "-" : money(e.amount)}</td>
+                        <td class="p-4"><details><summary class="cursor-pointer text-indigo-400">View</summary>
+                            <pre class="text-xs whitespace-pre-wrap">${esc(JSON.stringify(e, null, 2))}</pre></details></td>
+                    </tr>`;
+                }).join("") || `<tr><td colspan="5" class="p-8 text-center text-slate-400">No ledger entries found.</td></tr>`;
+        }
+
+        $("search").oninput = render;
+
+        const listen = () => [
+            db.collection("ledger_entries").onSnapshot((snap) => {
+                entries = snap.docs
+                    .map((doc) => ({ id: doc.id, ...doc.data() }))
+                    .sort((a, b) => (toDate(b).getTime() || 0) - (toDate(a).getTime() || 0));
+                render();
+            }, showError)
+        ];
+
+        let stop = [];
+        $("auth-button").onclick = () => auth.currentUser
+            ? auth.signOut()
+            : auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(showError);
+
+        auth.onAuthStateChanged((user) => {
+            stop.forEach((unsubscribe) => unsubscribe());
+            stop = user ? listen() : [];
+            $("auth-button").textContent = user ? "Sign out" : "Sign in";
+            $("content").classList.toggle("hidden", !user);
+            $("status").textContent = "Sign in with your admin account to view this page.";
+            $("status").classList.toggle("hidden", !!user);
+        });
+
+        lucide.createIcons();
+    </script>
+</body>
+</html>
