@@ -83,7 +83,7 @@
                     <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
                     <span>Overview</span>
                 </a>
-                <a href="merchant.html" class="flex items-center space-x-3 px-4 py-3 text-slate-300 hover:bg-slate-800 rounded-xl transition">
+                <a href="merchant.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
                     <i data-lucide="store" class="w-5 h-5"></i>
                     <span>Merchants</span>
                 </a>
@@ -91,23 +91,23 @@
                     <i data-lucide="user-check" class="w-5 h-5"></i>
                     <span>Registered Users</span>
                 </a>
-                <a href="customer.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition">
+                <a href="customer.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
                     <i data-lucide="users" class="w-5 h-5"></i>
                     <span>Users Sessions</span>
                 </a>
-                <a href="rpids.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition">
+                <a href="rpids.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
                     <i data-lucide="radio" class="w-5 h-5"></i>
                     <span>Quad-Channel RPIDs</span>
                 </a>
-                <a href="wallets.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition">
+                <a href="wallets.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
                     <i data-lucide="wallet" class="w-5 h-5"></i>
                     <span>Wallet Ledgers</span>
                 </a>
-                <a href="revenue.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
+                <a href="#revenue" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
                     <i data-lucide="banknote" class="w-5 h-5"></i>
                     <span>Revenue</span>
                 </a>
-                <a href="ledger.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
+                <a href="#ledger" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
                     <i data-lucide="book-open" class="w-5 h-5"></i>
                     <span>Ledger Entries</span>
                 </a>
@@ -538,8 +538,8 @@
         const status = document.getElementById("status");
         const titles = { overview: "Platform Command Center", revenue: "Platform Revenue", ledger: "Ledger Entries" };
         const links = [...document.querySelectorAll('aside nav a[href^="#"]')];
-        const active = links[0].className;
-        const idle = links[1].className;
+        const active = links[0]?.className || "flex items-center space-x-3 px-4 py-3 bg-indigo-600/10 text-indigo-400 rounded-xl font-medium border border-indigo-500/25";
+        const idle = links[1]?.className || "flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium";
         let stop = [];
 
         function showView() {
@@ -552,7 +552,9 @@
             links.forEach((a) => { a.className = a.getAttribute("href") === `#${name}` ? active : idle; });
             status.textContent = "Sign in with your admin account to view this page.";
             status.classList.toggle("hidden", !locked);
-            lucide.createIcons();
+            if (window.lucide && typeof window.lucide.createIcons === "function") {
+                window.lucide.createIcons();
+            }
         }
 
         button.addEventListener("click", () => {
