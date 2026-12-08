@@ -4,418 +4,256 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BlinknPay - Performance Analytics</title>
-    <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- Firebase App (Core) SDK -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
-    <!-- Firebase Firestore SDK -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <style>
+        .plot { display: flex; height: 12rem; gap: 2px; border-top: 1px solid #1e293b; border-bottom: 1px solid #1e293b; }
+        .col { display: flex; flex: 1; min-width: 0; height: 100%; gap: 2px; }
+        .col:hover { background: #1e293b; }
+        .stacked { flex-direction: column-reverse; }
+        .stacked > div { flex-shrink: 0; }
+        .grouped > div { min-width: 0; }
+        .grouped { align-items: flex-end; }
+    </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex">
-
-    <!-- Sidebar Navigation -->
-    <aside class="w-64 bg-slate-900 border-r border-slate-800 flex flex-col justify-between hidden md:flex sticky top-0 h-screen">
-        <div class="p-6">
-            <div class="flex items-center space-x-3 mb-8">
-                <div class="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center font-bold text-lg text-white">BP</div>
-                <span class="text-xl font-bold tracking-wide bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">BlinknPay</span>
-            </div>
-            <nav class="space-y-1">
-                <a href="index.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
-                    <span>Overview</span>
-                </a>
-                <a href="merchant.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="store" class="w-5 h-5"></i>
-                    <span>Merchants</span>
-                </a>
-                <a href="customer.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="users" class="w-5 h-5"></i>
-                    <span>Customers</span>
-                </a>
-                <a href="rpids.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="radio" class="w-5 h-5"></i>
-                    <span>Quad-Channel RPIDs</span>
-                </a>
-                <a href="wallets.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="wallet" class="w-5 h-5"></i>
-                    <span>Wallet Ledgers</span>
-                </a>
-                <a href="analytics.html" class="flex items-center space-x-3 px-4 py-3 bg-indigo-600/10 text-indigo-400 rounded-xl font-medium border border-indigo-500/20 text-sm">
-                    <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
-                    <span>Analytics</span>
-                </a>
-            </nav>
-        </div>
-        <div class="p-6 border-t border-slate-800 text-xs text-slate-500 flex items-center justify-between">
-            <span>Metrics Engine Live</span>
-            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        </div>
+    <aside class="w-64 shrink-0 bg-slate-900 border-r border-slate-800 p-6 hidden md:block sticky top-0 h-screen overflow-y-auto">
+        <div class="text-xl font-bold text-indigo-400 mb-8">BlinknPay</div>
+        <nav id="nav" class="space-y-1"></nav>
     </aside>
 
-    <!-- Main Content Area (Scrollable) -->
-    <main class="flex-1 flex flex-col min-w-0 overflow-y-auto h-screen">
-        <!-- Top Header -->
-        <header class="h-20 bg-slate-900/50 backdrop-blur border-b border-slate-800 px-8 flex items-center justify-between sticky top-0 z-10">
+    <main class="flex-1 min-w-0">
+        <header class="border-b border-slate-800 px-6 py-5 flex items-center justify-between gap-4">
             <div>
-                <h1 class="text-xl font-bold">Platform Analytics & Growth Insights</h1>
-                <p class="text-xs text-slate-400">Comprehensive growth curves, user adoption trends, and general metrics</p>
+                <h1 class="text-xl font-bold">Platform Analytics</h1>
+                <p id="stream-status" class="text-xs text-slate-400">Not signed in</p>
             </div>
-            <div class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2">
-                <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
-                <span id="stream-status">Connecting to Firestore...</span>
-            </div>
+            <button id="auth-button" class="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold">Sign in</button>
         </header>
-
-        <!-- Scrollable Content Body -->
-        <div class="p-8 space-y-8 max-w-7xl w-full mx-auto pb-16">
-            
-            <!-- Key Performance Metrics Grid -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
-                    <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Success Rate</p>
-                    <h3 id="metric-success-rate" class="text-3xl font-bold mt-2 text-emerald-400">99.8%</h3>
-                    <span id="metric-success-trend" class="text-xs text-emerald-400 mt-2 inline-block">↑ +0.4% from last week</span>
-                </div>
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
-                    <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Avg Handshake Speed</p>
-                    <h3 id="metric-handshake-speed" class="text-3xl font-bold mt-2 text-cyan-400 font-mono">75ms</h3>
-                    <span class="text-xs text-slate-500 mt-2 inline-block">Across quad-channel engine</span>
-                </div>
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
-                    <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Active Node Pairs</p>
-                    <h3 id="metric-active-nodes" class="text-3xl font-bold mt-2 text-indigo-400">3,421</h3>
-                    <span class="text-xs text-indigo-400 mt-2 inline-block">Proximity handshakes today</span>
-                </div>
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
-                    <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Peak Volume Hour</p>
-                    <h3 id="metric-peak-hour" class="text-3xl font-bold mt-2 text-amber-400 font-mono">13:00 - 14:00</h3>
-                    <span class="text-xs text-slate-500 mt-2 inline-block">Highest merchant throughput</span>
-                </div>
+        <div class="p-6 space-y-6">
+            <p id="status" class="text-sm text-slate-400">Sign in with your admin account to view analytics.</p>
+            <div id="content" class="space-y-6 hidden">
+                <div id="kpis" class="grid grid-cols-2 xl:grid-cols-4 gap-4"></div>
+                <div id="charts" class="grid grid-cols-1 xl:grid-cols-2 gap-6"></div>
             </div>
-
-            <!-- ROW 1: App Downloads & Combined Base -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <!-- App Downloads Growth Chart -->
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl flex flex-col justify-between">
-                    <div>
-                        <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-bold">App Downloads Overview</h3>
-                            <span id="total-downloads-badge" class="text-xs font-mono bg-indigo-500/10 text-indigo-400 px-2.5 py-1 rounded-md border border-indigo-500/20">+24.5k Total</span>
-                        </div>
-                        <p class="text-xs text-slate-400 mt-1">Cumulative mobile client and merchant APK downloads over 6 months</p>
-                    </div>
-
-                    <!-- Visual Bar Graph Mockup -->
-                    <div class="h-48 flex items-end justify-between gap-3 pt-8 pb-2 px-2 border-b border-slate-800">
-                        <div class="w-full bg-slate-800/50 hover:bg-indigo-600/30 rounded-t-lg transition relative group h-[30%]">
-                            <span class="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-slate-400 opacity-0 group-hover:opacity-100 font-mono">4.2k</span>
-                        </div>
-                        <div class="w-full bg-slate-800/50 hover:bg-indigo-600/30 rounded-t-lg transition relative group h-[45%]">
-                            <span class="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-slate-400 opacity-0 group-hover:opacity-100 font-mono">7.8k</span>
-                        </div>
-                        <div class="w-full bg-slate-800/50 hover:bg-indigo-600/30 rounded-t-lg transition relative group h-[60%]">
-                            <span class="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-slate-400 opacity-0 group-hover:opacity-100 font-mono">12.1k</span>
-                        </div>
-                        <div class="w-full bg-slate-800/50 hover:bg-indigo-600/30 rounded-t-lg transition relative group h-[75%]">
-                            <span class="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-slate-400 opacity-0 group-hover:opacity-100 font-mono">16.5k</span>
-                        </div>
-                        <div class="w-full bg-slate-800/50 hover:bg-indigo-600/30 rounded-t-lg transition relative group h-[90%]">
-                            <span class="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-slate-400 opacity-0 group-hover:opacity-100 font-mono">20.4k</span>
-                        </div>
-                        <div class="w-full bg-indigo-600 rounded-t-lg transition relative group h-[100%] shadow-lg shadow-indigo-500/20">
-                            <span id="bar-val-oct" class="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-indigo-400 font-bold font-mono">24.5k</span>
-                        </div>
-                    </div>
-                    <div class="flex justify-between text-xs text-slate-500 pt-3">
-                        <span>May</span><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span>
-                    </div>
-                </div>
-
-                <!-- Merchants & Customers Combined Base -->
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl flex flex-col justify-between">
-                    <div>
-                        <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-bold">Merchants & Customers Combined</h3>
-                            <span class="text-xs font-mono bg-emerald-500/10 text-emerald-400 px-2.5 py-1 rounded-md border border-emerald-500/20">Unified Base</span>
-                        </div>
-                        <p class="text-xs text-slate-400 mt-1">Growth progression of active customer accounts and verified merchant terminals</p>
-                    </div>
-
-                    <!-- Visual Comparison Bar Representation -->
-                    <div class="space-y-4 my-6">
-                        <div>
-                            <div class="flex justify-between text-xs font-medium mb-2">
-                                <span class="text-slate-300">Registered Customers</span>
-                                <span id="base-customers-val" class="text-cyan-400 font-mono">24,520 users</span>
-                            </div>
-                            <div class="w-full bg-slate-800 rounded-full h-3 overflow-hidden p-0.5">
-                                <div class="bg-gradient-to-r from-cyan-500 to-indigo-500 h-full rounded-full" style="width: 85%"></div>
-                            </div>
-                        </div>
-
-                        <div>
-                            <div class="flex justify-between text-xs font-medium mb-2">
-                                <span class="text-slate-300">Active Merchants</span>
-                                <span id="base-merchants-val" class="text-emerald-400 font-mono">1,248 stores</span>
-                            </div>
-                            <div class="w-full bg-slate-800 rounded-full h-3 overflow-hidden p-0.5">
-                                <div class="bg-gradient-to-r from-emerald-500 to-teal-500 h-full rounded-full" style="width: 40%"></div>
-                            </div>
-                        </div>
-
-                        <div>
-                            <div class="flex justify-between text-xs font-medium mb-2">
-                                <span class="text-slate-300">Quad-Channel Active Nodes</span>
-                                <span id="base-nodes-val" class="text-amber-400 font-mono">3,421 links</span>
-                            </div>
-                            <div class="w-full bg-slate-800 rounded-full h-3 overflow-hidden p-0.5">
-                                <div class="bg-gradient-to-r from-amber-500 to-orange-500 h-full rounded-full" style="width: 65%"></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="border-t border-slate-800 pt-4 text-xs text-slate-500 flex justify-between">
-                        <span>Ratio: ~19 Customers per Merchant</span>
-                        <span class="text-emerald-400 font-medium">Balanced Scale</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ROW 2: Growth Rate & DAU / WAU / MAU -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <!-- Monthly Growth Rate (%) -->
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl flex flex-col justify-between">
-                    <div>
-                        <div class="flex justify-between items-center">
-                            <h3 class="text-lg font-bold">Monthly Growth Rate (%)</h3>
-                            <span id="monthly-growth-badge" class="text-xs font-mono bg-emerald-500/10 text-emerald-400 px-2.5 py-1 rounded-md border border-emerald-500/20">+18% MoM</span>
-                        </div>
-                        <p class="text-xs text-slate-400 mt-1">Percentage expansion of total network transaction volume and user registrations</p>
-                    </div>
-
-                    <!-- Growth Rate Trend Bars -->
-                    <div class="h-40 flex items-end justify-between gap-4 pt-6 pb-2 px-2 border-b border-slate-800">
-                        <div class="w-full flex flex-col items-center gap-2">
-                            <span class="text-[10px] text-slate-400 font-mono">8.5%</span>
-                            <div class="w-full bg-slate-800 rounded-t-lg h-[40%] hover:bg-emerald-500/40 transition"></div>
-                            <span class="text-[10px] text-slate-500">May</span>
-                        </div>
-                        <div class="w-full flex flex-col items-center gap-2">
-                            <span class="text-[10px] text-slate-400 font-mono">11.2%</span>
-                            <div class="w-full bg-slate-800 rounded-t-lg h-[55%] hover:bg-emerald-500/40 transition"></div>
-                            <span class="text-[10px] text-slate-500">Jun</span>
-                        </div>
-                        <div class="w-full flex flex-col items-center gap-2">
-                            <span class="text-[10px] text-slate-400 font-mono">14.0%</span>
-                            <div class="w-full bg-slate-800 rounded-t-lg h-[70%] hover:bg-emerald-500/40 transition"></div>
-                            <span class="text-[10px] text-slate-500">Jul</span>
-                        </div>
-                        <div class="w-full flex flex-col items-center gap-2">
-                            <span class="text-[10px] text-slate-400 font-mono">15.8%</span>
-                            <div class="w-full bg-slate-800 rounded-t-lg h-[80%] hover:bg-emerald-500/40 transition"></div>
-                            <span class="text-[10px] text-slate-500">Aug</span>
-                        </div>
-                        <div class="w-full flex flex-col items-center gap-2">
-                            <span class="text-[10px] text-slate-400 font-mono">16.5%</span>
-                            <div class="w-full bg-slate-800 rounded-t-lg h-[85%] hover:bg-emerald-500/40 transition"></div>
-                            <span class="text-[10px] text-slate-500">Sep</span>
-                        </div>
-                        <div class="w-full flex flex-col items-center gap-2">
-                            <span id="growth-oct-val" class="text-[10px] text-emerald-400 font-bold font-mono">18.0%</span>
-                            <div class="w-full bg-emerald-500 rounded-t-lg h-[100%] shadow-lg shadow-emerald-500/20"></div>
-                            <span class="text-[10px] text-slate-300 font-semibold">Oct</span>
-                        </div>
-                    </div>
-
-                    <div class="border-t border-slate-800 pt-4 text-xs text-slate-500 flex justify-between">
-                        <span>Target growth curve exceeded</span>
-                        <span class="text-emerald-400 font-medium">Bullish</span>
-                    </div>
-                </div>
-
-                <!-- DAU, WAU, and MAU Metrics -->
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl flex flex-col justify-between">
-                    <div>
-                        <h3 class="text-lg font-bold">User Engagement (DAU / WAU / MAU)</h3>
-                        <p class="text-xs text-slate-400 mt-1">Active participation frequency across quad-channel proximity modules</p>
-                    </div>
-
-                    <div class="space-y-4 my-4">
-                        <div class="bg-slate-950/60 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
-                            <div class="flex items-center space-x-3">
-                                <div class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center font-bold text-xs font-mono">DAU</div>
-                                <div>
-                                    <div class="text-sm font-medium">Daily Active Users</div>
-                                    <div class="text-xs text-slate-500">Unique proximity handshakes within 24 hours</div>
-                                </div>
-                            </div>
-                            <span id="engagement-dau" class="text-indigo-400 font-mono text-sm font-semibold">8,420</span>
-                        </div>
-
-                        <div class="bg-slate-950/60 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
-                            <div class="flex items-center space-x-3">
-                                <div class="w-8 h-8 rounded-lg bg-cyan-500/10 text-cyan-400 flex items-center justify-center font-bold text-xs font-mono">WAU</div>
-                                <div>
-                                    <div class="text-sm font-medium">Weekly Active Users</div>
-                                    <div class="text-xs text-slate-500">Distinct participants over a 7-day rolling window</div>
-                                </div>
-                            </div>
-                            <span id="engagement-wau" class="text-cyan-400 font-mono text-sm font-semibold">16,890</span>
-                        </div>
-
-                        <div class="bg-slate-950/60 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
-                            <div class="flex items-center space-x-3">
-                                <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold text-xs font-mono">MAU</div>
-                                <div>
-                                    <div class="text-sm font-medium">Monthly Active Users</div>
-                                    <div class="text-xs text-slate-500">Total active unique accounts interacting this month</div>
-                                </div>
-                            </div>
-                            <span id="engagement-mau" class="text-emerald-400 font-mono text-sm font-semibold">24,520</span>
-                        </div>
-                    </div>
-
-                    <div class="border-t border-slate-800 pt-4 text-xs text-slate-500 flex justify-between">
-                        <span>Sticky Factor (DAU/MAU Ratio)</span>
-                        <span id="engagement-sticky" class="text-emerald-400 font-mono font-bold">34.3% (High Retention)</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- ROW 3: General System & Security Analytics -->
-            <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl">
-                <div>
-                    <h3 class="text-lg font-bold">General Platform Telemetry & Security Health</h3>
-                    <p class="text-xs text-slate-400 mt-1">Core system performance parameters and cryptographic protection statistics</p>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 my-6">
-                    <div class="bg-slate-950/60 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
-                        <div class="flex items-center space-x-3">
-                            <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
-                                <i data-lucide="shield-check" class="w-4 h-4"></i>
-                            </div>
-                            <div>
-                                <div class="text-sm font-medium">RPID Collision Rate</div>
-                                <div class="text-xs text-slate-500">Zero overlap detected</div>
-                            </div>
-                        </div>
-                        <span id="telemetry-collision" class="text-emerald-400 font-mono text-sm font-semibold">0.00%</span>
-                    </div>
-
-                    <div class="bg-slate-950/60 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
-                        <div class="flex items-center space-x-3">
-                            <div class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
-                                <i data-lucide="cpu" class="w-4 h-4"></i>
-                            </div>
-                            <div>
-                                <div class="text-sm font-medium">Cloud Latency</div>
-                                <div class="text-xs text-slate-500">Firebase Functions round-trip</div>
-                            </div>
-                        </div>
-                        <span id="telemetry-latency" class="text-indigo-400 font-mono text-sm font-semibold">124ms</span>
-                    </div>
-
-                    <div class="bg-slate-950/60 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
-                        <div class="flex items-center space-x-3">
-                            <div class="w-8 h-8 rounded-lg bg-cyan-500/10 text-cyan-400 flex items-center justify-center">
-                                <i data-lucide="activity" class="w-4 h-4"></i>
-                            </div>
-                            <div>
-                                <div class="text-sm font-medium">Node Sync Integrity</div>
-                                <div class="text-xs text-slate-500">Verified handshakes</div>
-                            </div>
-                        </div>
-                        <span id="telemetry-sync" class="text-cyan-400 font-mono text-sm font-semibold">100%</span>
-                    </div>
-                </div>
-
-                <div class="border-t border-slate-800 pt-4 text-xs text-slate-500 flex justify-between">
-                    <span>Encryption Engine: SHA-256 Rotating Token Hash</span>
-                    <span class="text-indigo-400 font-semibold">Fully Secure</span>
-                </div>
-            </div>
-
         </div>
     </main>
 
-    <!-- Firebase Connection & Live Sync Script -->
+    <div id="tip" class="hidden fixed z-50 pointer-events-none bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-xs whitespace-pre"></div>
+
     <script>
-        const firebaseConfig = {
-            apiKey: "YOUR_API_KEY",
-            authDomain: "YOUR_AUTH_DOMAIN",
-            projectId: "YOUR_PROJECT_ID",
-            storageBucket: "YOUR_STORAGE_BUCKET",
-            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-            appId: "YOUR_APP_ID"
-        };
-
-        // Initialize Firebase
-        if (!firebase.apps.length) {
-            firebase.initializeApp(firebaseConfig);
-        }
-        const db = firebase.firestore();
-
-        // Real-time listener pointing to your Firestore analytics collection/document
-        function initLiveSync() {
-            const docRef = db.collection("analytics").doc("platform_metrics");
-            
-            docRef.onSnapshot((doc) => {
-                const streamStatus = document.getElementById("stream-status");
-                streamStatus.innerText = "Real-Time Stream Active";
-
-                if (doc.exists) {
-                    const data = doc.data();
-
-                    // Update Top KPI Cards
-                    if (data.successRate) document.getElementById("metric-success-rate").innerText = data.successRate + "%";
-                    if (data.successTrend) document.getElementById("metric-success-trend").innerText = data.successTrend;
-                    if (data.avgHandshakeSpeed) document.getElementById("metric-handshake-speed").innerText = data.avgHandshakeSpeed + "ms";
-                    if (data.activeNodePairs) document.getElementById("metric-active-nodes").innerText = Number(data.activeNodePairs).toLocaleString();
-                    if (data.peakVolumeHour) document.getElementById("metric-peak-hour").innerText = data.peakVolumeHour;
-
-                    // Update App Downloads & Base Metrics
-                    if (data.totalDownloads) {
-                        document.getElementById("total-downloads-badge").innerText = "+" + data.totalDownloads + " Total";
-                        document.getElementById("bar-val-oct").innerText = data.totalDownloads;
-                    }
-                    if (data.registeredCustomers) document.getElementById("base-customers-val").innerText = Number(data.registeredCustomers).toLocaleString() + " users";
-                    if (data.activeMerchants) document.getElementById("base-merchants-val").innerText = Number(data.activeMerchants).toLocaleString() + " stores";
-                    if (data.activeNodesBase) document.getElementById("base-nodes-val").innerText = Number(data.activeNodesBase).toLocaleString() + " links";
-
-                    // Update Growth and Engagement
-                    if (data.monthlyGrowthRate) {
-                        document.getElementById("monthly-growth-badge").innerText = "+" + data.monthlyGrowthRate + "% MoM";
-                        document.getElementById("growth-oct-val").innerText = data.monthlyGrowthRate + "%";
-                    }
-                    if (data.dau) document.getElementById("engagement-dau").innerText = Number(data.dau).toLocaleString();
-                    if (data.wau) document.getElementById("engagement-wau").innerText = Number(data.wau).toLocaleString();
-                    if (data.mau) document.getElementById("engagement-mau").innerText = Number(data.mau).toLocaleString();
-                    if (data.stickyFactor) document.getElementById("engagement-sticky").innerText = data.stickyFactor + "% (High Retention)";
-
-                    // Update General Telemetry & Security Health
-                    if (data.rpidCollisionRate) document.getElementById("telemetry-collision").innerText = data.rpidCollisionRate + "%";
-                    if (data.cloudLatency) document.getElementById("telemetry-latency").innerText = data.cloudLatency + "ms";
-                    if (data.nodeSyncIntegrity) document.getElementById("telemetry-sync").innerText = data.nodeSyncIntegrity + "%";
-
-                } else {
-                    console.warn("Document 'analytics/platform_metrics' not found in Firestore. Displaying default scaffold values.");
-                    streamStatus.innerText = "Awaiting Firestore Document";
-                }
-            }, (error) => {
-                console.error("Firestore Error:", error);
-                document.getElementById("stream-status").innerText = "Stream Offline (Check Config)";
-            });
-        }
-
-        // Initialize Lucide icons and start live sync
-        document.addEventListener("DOMContentLoaded", () => {
-            lucide.createIcons();
-            initLiveSync();
+        firebase.initializeApp({
+            apiKey: "AIzaSyBuUTCdsv83R8EgSSLUKTiWhCMpiJuRjto",
+            authDomain: "blinknpay.firebaseapp.com",
+            projectId: "blinknpay",
+            appId: "1:358623370620:web:9951ca49e4fdbcc66318f9"
         });
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+        const $ = (id) => document.getElementById(id);
+
+        // ----- Sidebar -----
+        $("nav").innerHTML = [
+            ["index.html", "layout-dashboard", "Overview"], ["merchant.html", "store", "Merchants"],
+            ["user.html", "user-check", "Registered Users"], ["customer.html", "users", "Users Sessions"],
+            ["rpids.html", "radio", "Quad-Channel RPIDs"], ["wallets.html", "wallet", "Wallet Ledgers"],
+            ["revenue.html", "banknote", "Revenue"], ["ledger.html", "book-open", "Ledger Entries"],
+            ["analytics.html", "bar-chart-3", "Analytics"], ["node.html", "cpu", "Hardware Nodes"],
+            ["disputes.html", "alert-triangle", "Disputes"], ["settings.html", "settings", "Settings"]
+        ].map(([href, icon, label]) => `<a href="${href}" class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium ${href === "analytics.html" ? "bg-indigo-600/10 text-indigo-400" : "text-slate-400 hover:bg-slate-800"}"><i data-lucide="${icon}" class="w-5 h-5"></i>${label}</a>`).join("");
+
+        // ----- Formatting and dates (Nairobi time) -----
+        const BLUE = "#3987e5", ORANGE = "#d95926";
+        const SUCCESS = ["SUCCESS", "COMPLETED"];
+        const num = (n) => Math.round(Number(n) || 0).toLocaleString("en-KE");
+        const money = (n) => "KES " + num(n);
+        const short = (n) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+        const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" });
+        const hourFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", hour: "2-digit", hourCycle: "h23" });
+
+        function dateOf(record) {
+            const value = record.createdAt || record.timestamp || record.updatedAt;
+            const date = value?.toDate ? value.toDate() : new Date(value || NaN);
+            return isNaN(date) ? null : date;
+        }
+        const dayOf = (record) => { const d = dateOf(record); return d ? dayFormat.format(d) : ""; };
+
+        const lastDays = (count) => Array.from({ length: count }, (_, i) =>
+            dayFormat.format(new Date(Date.now() - (count - 1 - i) * 86400000)));
+
+        function lastMonths(count) {
+            const [year, month] = dayFormat.format(new Date()).split("-").map(Number);
+            return Array.from({ length: count }, (_, i) =>
+                new Date(Date.UTC(year, month - 1 - (count - 1 - i), 1)).toISOString().slice(0, 7));
+        }
+
+        const dayLabel = (key) => new Date(key + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+        const monthLabel = (key) => new Date(key + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
+        const sum = (list, pick) => list.reduce((total, item) => total + (Number(pick(item)) || 0), 0);
+
+        // ----- Bar chart (stacked when there are two series) -----
+        function chart(title, labels, series, format, stacked = true) {
+            const totals = labels.map((_, i) => stacked
+                ? sum(series, (s) => s.values[i])
+                : Math.max(...series.map((s) => s.values[i])));
+            const max = Math.max(...totals, 1);
+            const tip = (i) => [labels[i], ...series.map((s) => `${s.name}: ${format(s.values[i])}`)].join("\n");
+            const bar = (value, color) => `<div style="height:${Math.max(0, value) / max * 100}%;background:${color};min-height:${value > 0 ? 2 : 0}px;border-radius:3px 3px 0 0;width:100%"></div>`;
+
+            const columns = labels.map((_, i) => `
+                <div data-tip="${tip(i)}" class="col ${stacked ? "stacked" : "grouped"}">
+                    ${series.map((s) => bar(s.values[i], s.color)).join("")}
+                </div>`).join("");
+
+            const legend = series.length > 1 ? series.map((s) =>
+                `<span class="flex items-center gap-1"><span style="width:10px;height:10px;border-radius:2px;background:${s.color}"></span>${s.name}</span>`).join("") : "";
+
+            return `
+                <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 min-w-0">
+                    <div class="flex flex-wrap justify-between gap-2 mb-4">
+                        <h3 class="font-bold">${title}</h3>
+                        <div class="flex gap-4 text-xs text-slate-300">${legend}</div>
+                    </div>
+                    <div class="text-xs text-slate-500 mb-1">${short(max)}</div>
+                    <div class="plot">${columns}</div>
+                    <div class="flex justify-between text-xs text-slate-500 mt-2">
+                        <span>${labels[0]}</span><span>${labels[Math.floor(labels.length / 2)]}</span><span>${labels[labels.length - 1]}</span>
+                    </div>
+                    <details class="mt-3 text-xs" data-title="${title}">
+                        <summary class="cursor-pointer text-indigo-400">View table</summary>
+                        <div class="max-h-48 overflow-auto"><table class="w-full mt-2 text-left">
+                            <tr class="text-slate-400"><th>Period</th>${series.map((s) => `<th>${s.name}</th>`).join("")}</tr>
+                            ${labels.map((label, i) => `<tr><td>${label}</td>${series.map((s) => `<td>${format(s.values[i])}</td>`).join("")}</tr>`).join("")}
+                        </table></div>
+                    </details>
+                </section>`;
+        }
+
+        document.addEventListener("mousemove", (event) => {
+            const target = event.target.closest("[data-tip]");
+            $("tip").classList.toggle("hidden", !target);
+            if (!target) return;
+            $("tip").textContent = target.dataset.tip;
+            $("tip").style.left = Math.min(event.clientX + 12, innerWidth - 180) + "px";
+            $("tip").style.top = event.clientY + 12 + "px";
+        });
+
+        // ----- Calculate and draw -----
+        const data = {};
+
+        function render() {
+            const names = ["transactions", "merchants", "users", "payout_requests", "revenue_stats"];
+            const waiting = names.filter((name) => !data[name]);
+            if (waiting.length) return;
+
+            const { transactions, merchants, users, payout_requests: payouts, revenue_stats: stats } = data;
+            const days = lastDays(30);
+            const months = lastMonths(12);
+            const today = days[29];
+
+            const recent = transactions.filter((t) => dayOf(t) >= days[0]);
+            const paid = transactions.filter((t) => SUCCESS.includes(t.status));
+            const paidRecent = recent.filter((t) => SUCCESS.includes(t.status));
+            const failedRecent = recent.filter((t) => t.status === "FAILED");
+            const finished = paidRecent.length + failedRecent.length;
+
+            // Revenue documents: merchant share is recorded, customer share is the rest
+            const revenue = {};
+            stats.forEach((doc) => {
+                const total = Number(doc.cumulativeRevenue || 0);
+                const merchant = Number(doc.merchantRevenue || 0);
+                revenue[doc.id] = { total, merchant, customer: total - merchant };
+            });
+            const dayRevenue = (key, field) => revenue["daily_" + key]?.[field] || 0;
+            const monthRevenue = (month, field) => sum(
+                Object.keys(revenue).filter((id) => id.startsWith("daily_" + month)), (id) => revenue[id][field]);
+
+            // Active customers = different payers with a successful transaction
+            const activeSince = (from) => new Set(paid.filter((t) => dayOf(t) >= from)
+                .map((t) => t.customerId || t.userId || t.senderId || t.phoneNumber || t.phone)
+                .filter(Boolean)).size;
+            const dau = activeSince(today), mau = activeSince(days[0]);
+            const withdrawn = payouts.filter((p) => p.status === "COMPLETED" && dayOf(p) >= days[0]);
+
+            $("kpis").innerHTML = [
+                ["Volume (30 days)", money(sum(paidRecent, (t) => t.amount)), `${num(paidRecent.length)} successful payments`],
+                ["Volume today", money(sum(paidRecent.filter((t) => dayOf(t) === today), (t) => t.amount)), dayLabel(today)],
+                ["Success rate (30 days)", finished ? (paidRecent.length / finished * 100).toFixed(1) + "%" : "--", `${num(failedRecent.length)} failed`],
+                ["Average payment", paidRecent.length ? money(sum(paidRecent, (t) => t.amount) / paidRecent.length) : "--", "Last 30 days"],
+                ["Revenue (all time)", money(revenue.blinknpay_total?.total), `Today ${money(dayRevenue(today, "total"))}`],
+                ["Revenue this month", money(monthRevenue(months[11], "total")), monthLabel(months[11])],
+                ["Withdrawals (30 days)", money(sum(withdrawn, (p) => p.amount)), `${num(withdrawn.length)} completed`],
+                ["Merchant balances", money(sum(merchants, (m) => m.balance ?? m.walletBalance)), "Owed to merchants"],
+                ["Merchants", num(merchants.length), `${num(merchants.filter((m) => dayOf(m) >= days[0]).length)} new in 30 days`],
+                ["Registered users", num(users.length), `${num(users.filter((u) => dayOf(u) >= days[0]).length)} new in 30 days`],
+                ["Active today / 7 days", `${num(dau)} / ${num(activeSince(days[23]))}`, "Paying customers"],
+                ["Active in 30 days", num(mau), mau ? `${(dau / mau * 100).toFixed(1)}% active today` : "No activity"]
+            ].map(([label, value, note]) => `
+                <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
+                    <p class="text-xs uppercase text-slate-400">${label}</p>
+                    <h3 class="text-2xl font-bold mt-1">${value}</h3>
+                    <p class="text-xs text-slate-500 mt-1">${note}</p>
+                </div>`).join("");
+
+            const volume = (keys) => keys.map((key) => sum(paid.filter((t) => dayOf(t).startsWith(key)), (t) => t.amount));
+            const joined = (list) => months.map((m) => list.filter((item) => dayOf(item).startsWith(m)).length);
+            const hours = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, "0"));
+            const byHour = hours.map((h) => paidRecent.filter((t) => dateOf(t) && hourFormat.format(dateOf(t)) === h).length);
+            const revenueSeries = (keys, pick) => [
+                { name: "Customer", color: BLUE, values: keys.map((k) => pick(k, "customer")) },
+                { name: "Merchant", color: ORANGE, values: keys.map((k) => pick(k, "merchant")) }
+            ];
+
+            const open = [...document.querySelectorAll("#charts details[open]")].map((d) => d.dataset.title);
+            $("charts").innerHTML = [
+                chart("Daily payment volume", days.map(dayLabel), [{ name: "Volume", color: BLUE, values: volume(days) }], money),
+                chart("Daily revenue", days.map(dayLabel), revenueSeries(days, dayRevenue), money),
+                chart("Monthly payment volume", months.map(monthLabel), [{ name: "Volume", color: BLUE, values: volume(months) }], money),
+                chart("Monthly revenue", months.map(monthLabel), revenueSeries(months, monthRevenue), money),
+                chart("New sign-ups per month", months.map(monthLabel), [
+                    { name: "Users", color: BLUE, values: joined(users) },
+                    { name: "Merchants", color: ORANGE, values: joined(merchants) }
+                ], num, false),
+                chart("Payments by hour (30 days)", hours.map((h) => h + ":00"), [{ name: "Payments", color: BLUE, values: byHour }], num)
+            ].join("");
+            document.querySelectorAll("#charts details").forEach((d) => { d.open = open.includes(d.dataset.title); });
+
+            $("stream-status").textContent = "Live · updated " + new Date().toLocaleTimeString("en-KE", { timeZone: "Africa/Nairobi" });
+        }
+
+        // ----- Sign-in and live listeners -----
+        function showError(name, error) {
+            console.error(name, error);
+            $("status").textContent = `Could not load "${name}": ${error.message}`;
+            $("status").classList.remove("hidden");
+        }
+
+        const listen = () => ["transactions", "merchants", "users", "payout_requests", "revenue_stats"].map((name) =>
+            db.collection(name).onSnapshot((snap) => {
+                data[name] = snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
+                render();
+            }, (error) => showError(name, error)));
+
+        let stop = [];
+        $("auth-button").onclick = () => auth.currentUser
+            ? auth.signOut()
+            : auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch((e) => showError("sign-in", e));
+
+        auth.onAuthStateChanged((user) => {
+            stop.forEach((unsubscribe) => unsubscribe());
+            Object.keys(data).forEach((key) => delete data[key]);
+            $("status").textContent = "Sign in with your admin account to view analytics.";
+            $("status").classList.toggle("hidden", !!user);
+            $("content").classList.toggle("hidden", !user);
+            $("auth-button").textContent = user ? "Sign out" : "Sign in";
+            $("stream-status").textContent = user ? "Loading..." : "Not signed in";
+            stop = user ? listen() : [];
+        });
+
+        lucide.createIcons();
     </script>
 </body>
 </html>
