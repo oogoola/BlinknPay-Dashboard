@@ -542,6 +542,8 @@
         const idle = links[1]?.className || "flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium";
         let stop = [];
 
+        auth.getRedirectResult().catch(showError);
+
         function showView() {
             const name = titles[location.hash.slice(1)] ? location.hash.slice(1) : "overview";
             const locked = name !== "overview" && !auth.currentUser;
@@ -558,8 +560,11 @@
         }
 
         button.addEventListener("click", () => {
-            if (auth.currentUser) auth.signOut();
-            else auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(showError);
+            if (auth.currentUser) {
+                auth.signOut().catch(showError);
+            } else {
+                auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider()).catch(showError);
+            }
         });
 
         auth.onAuthStateChanged((user) => {
