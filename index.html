@@ -11,6 +11,7 @@
     <!-- Firebase App & Firestore SDKs (Compat) -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 
     <!-- GLOBAL QUANTUM WHITE OVERRIDES (Keeps Sidebar Dark, Turns Main Screen Clean White) -->
     <style>
@@ -78,7 +79,7 @@
                 <span class="text-xl font-bold tracking-wide bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">BlinknPay</span>
             </div>
             <nav class="space-y-1">
-                <a href="index.html" class="flex items-center space-x-3 px-4 py-3 bg-indigo-600/10 text-indigo-400 rounded-xl font-medium border border-indigo-500/25">
+                <a href="#overview" class="flex items-center space-x-3 px-4 py-3 bg-indigo-600/10 text-indigo-400 rounded-xl font-medium border border-indigo-500/25">
                     <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
                     <span>Overview</span>
                 </a>
@@ -101,6 +102,14 @@
                 <a href="wallets.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition">
                     <i data-lucide="wallet" class="w-5 h-5"></i>
                     <span>Wallet Ledgers</span>
+                </a>
+                <a href="#revenue" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
+                    <i data-lucide="banknote" class="w-5 h-5"></i>
+                    <span>Revenue</span>
+                </a>
+                <a href="#ledger" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
+                    <i data-lucide="book-open" class="w-5 h-5"></i>
+                    <span>Ledger Entries</span>
                 </a>
                 <a href="analytics.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
                     <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
@@ -136,10 +145,12 @@
         <!-- Top Header -->
         <header class="h-20 bg-slate-900/50 backdrop-blur border-b border-slate-800 px-8 flex items-center justify-between sticky top-0 z-10">
             <div>
-                <h1 class="text-xl font-bold">Platform Command Center</h1>
+                <h1 id="page-title" class="text-xl font-bold">Platform Command Center</h1>
                 <p class="text-xs text-slate-400">Real-time telemetry for merchants, wallet liquidity, and proximity nodes</p>
             </div>
             <div class="flex items-center space-x-4">
+                <span class="md:hidden flex space-x-3 text-xs font-semibold text-indigo-600"><a href="#overview">Home</a><a href="#revenue">Revenue</a><a href="#ledger">Ledger</a></span>
+                <button id="auth-button" class="px-4 py-2 rounded-xl bg-indigo-600 text-xs font-semibold" style="color:#fff">Sign in</button>
                 <div class="bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                     <span>Firebase Sync Live</span>
@@ -147,8 +158,10 @@
             </div>
         </header>
 
+        <p id="status" class="px-8 pt-8 text-sm text-slate-400 hidden"></p>
+
         <!-- Dashboard Body -->
-        <div class="p-8 space-y-8">
+        <div id="view-overview" class="p-8 space-y-8">
             <!-- Metrics Grid -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                 <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
@@ -224,6 +237,76 @@
                 </div>
             </div>
         </div>
+
+        <!-- Revenue -->
+        <div id="view-revenue" class="p-8 space-y-8 hidden">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
+                    <p class="text-sm text-slate-400">Total Revenue</p>
+                    <h3 class="text-3xl font-bold mt-2" id="total">--</h3>
+                    <span class="text-xs text-slate-400 mt-4 inline-block" id="total-note">Customer + merchant</span>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
+                    <p class="text-sm text-slate-400">Customer Revenue</p>
+                    <h3 class="text-3xl font-bold mt-2" id="customer">--</h3>
+                    <span class="text-xs text-slate-400 mt-4 inline-block">All time</span>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
+                    <p class="text-sm text-slate-400">Merchant Revenue</p>
+                    <h3 class="text-3xl font-bold mt-2" id="merchant">--</h3>
+                    <span class="text-xs text-slate-400 mt-4 inline-block">Withdrawal margin</span>
+                </div>
+                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
+                    <p class="text-sm text-slate-400">Today</p>
+                    <h3 class="text-3xl font-bold mt-2" id="today">--</h3>
+                    <span class="text-xs text-slate-400 mt-4 inline-block">Nairobi time</span>
+                </div>
+            </div>
+            <p class="text-sm text-slate-400">Revenue wallet balance: <b id="wallet">--</b></p>
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                <div class="p-6 border-b border-slate-800">
+                    <h3 class="text-lg font-bold">Daily Revenue</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400">
+                                <th class="p-4 font-semibold">Date</th>
+                                <th class="p-4 font-semibold text-right">Customer</th>
+                                <th class="p-4 font-semibold text-right">Merchant</th>
+                                <th class="p-4 font-semibold text-right">Total</th>
+                                <th class="p-4 font-semibold text-right">Fee Count</th>
+                            </tr>
+                        </thead>
+                        <tbody id="daily-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ledger Entries -->
+        <div id="view-ledger" class="p-8 space-y-8 hidden">
+            <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+                <div class="p-6 border-b border-slate-800 flex flex-col sm:flex-row justify-between gap-4">
+                    <h3 class="text-lg font-bold">Ledger Entries</h3>
+                    <input type="text" id="search" placeholder="Search type, ID, merchant..." class="border border-slate-800 text-sm rounded-xl px-4 py-2 focus:outline-none w-64">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400">
+                                <th class="p-4 font-semibold">Date</th>
+                                <th class="p-4 font-semibold">Type</th>
+                                <th class="p-4 font-semibold">Account</th>
+                                <th class="p-4 font-semibold text-right">Amount</th>
+                                <th class="p-4 font-semibold">Details</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ledger-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
     </main>
 
     <!-- Firebase Connection & Real-Time Sync Script -->
@@ -245,6 +328,10 @@
         const db = firebase.firestore();
 
         let allMerchantsData = [];
+
+        // Stops text saved by a merchant from running as code in this dashboard
+        const esc = (v) => String(v ?? "").replace(/[&<>"']/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
         db.collection("merchants").onSnapshot((snapshot) => {
             allMerchantsData = [];
@@ -287,7 +374,7 @@
 
         function renderMerchantTable(dataArray) {
             let rowsHTML = "";
-            
+
             if (dataArray.length === 0) {
                 rowsHTML = `<tr><td colspan="5" class="p-8 text-center text-slate-400">No registered merchants found in Firestore.</td></tr>`;
             } else {
@@ -300,7 +387,7 @@
 
                     let rawDate = data.createdAt?.toDate ? data.createdAt.toDate() : (data.createdAt ? new Date(data.createdAt) : null);
                     const formattedDate = rawDate && !isNaN(rawDate) ? rawDate.toLocaleDateString() : 'N/A';
-                    
+
                     rowsHTML += `
                         <tr class="hover:bg-slate-50 transition">
                             <td class="p-4 font-medium flex items-center space-x-3">
@@ -308,19 +395,19 @@
                                     ${rowNumber}
                                 </div>
                                 <div>
-                                    <span class="text-slate-900 block font-semibold">${displayName}</span>
+                                    <span class="text-slate-900 block font-semibold">${esc(displayName)}</span>
                                     <span class="text-[10px] text-slate-400">Formed: ${formattedDate}</span>
                                 </div>
                             </td>
-                            <td class="p-4 text-slate-600 font-mono text-xs">${identifierCode}</td>
-                            <td class="p-4 text-slate-600 font-mono text-xs">Lat: ${data.lat || '0.00'}, Lng: ${data.lng || '0.00'}</td>
+                            <td class="p-4 text-slate-600 font-mono text-xs">${esc(identifierCode)}</td>
+                            <td class="p-4 text-slate-600 font-mono text-xs">Lat: ${esc(data.lat || '0.00')}, Lng: ${esc(data.lng || '0.00')}</td>
                             <td class="p-4">
                                 <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-cyan-50 text-cyan-700 border border-cyan-200">
-                                    ${activeChannel}
+                                    ${esc(activeChannel)}
                                 </span>
                             </td>
                             <td class="p-4 text-right font-mono font-semibold text-emerald-600">
-                                KES ${walletBalance.toLocaleString()}
+                                KES ${esc(walletBalance.toLocaleString())}
                             </td>
                         </tr>
                     `;
@@ -346,6 +433,142 @@
         window.addEventListener('DOMContentLoaded', () => {
             lucide.createIcons();
         });
+    </script>
+
+    <!-- Revenue, Ledger Entries and admin sign-in -->
+    <script>
+    (() => {
+        const money = (n) => `KES ${(Number(n) || 0).toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
+        const set = (id, text) => { document.getElementById(id).textContent = text; };
+
+        function showError(error) {
+            console.error(error);
+            const status = document.getElementById("status");
+            status.textContent = `Could not load data: ${error.message}`;
+            status.classList.remove("hidden");
+        }
+
+        // ----- Revenue -----
+        // Customer share = total minus merchant, so the two always add up
+        const split = (d = {}) => {
+            const total = Number(d.cumulativeRevenue || 0);
+            const merchant = Number(d.merchantRevenue || 0);
+            return { total, merchant, customer: total - merchant, count: Number(d.feeTransactionCount || 0) };
+        };
+
+        const revenueListeners = () => [
+            db.collection("revenue_stats").onSnapshot((snap) => {
+                const docs = {};
+                snap.forEach((doc) => { docs[doc.id] = doc.data(); });
+
+                const all = split(docs.blinknpay_total);
+                set("total", money(all.total));
+                set("customer", money(all.customer));
+                set("merchant", money(all.merchant));
+                set("total-note", `${all.count} fee transactions`);
+
+                const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" }).format(new Date());
+                set("today", money(split(docs[`daily_${todayKey}`]).total));
+
+                const rows = Object.keys(docs).filter((id) => id.startsWith("daily_")).sort().reverse().map((id) => {
+                    const d = split(docs[id]);
+                    return `<tr>
+                        <td class="p-4 font-mono text-xs">${esc(id.slice(6))}</td>
+                        <td class="p-4 text-right font-mono">${money(d.customer)}</td>
+                        <td class="p-4 text-right font-mono">${money(d.merchant)}</td>
+                        <td class="p-4 text-right font-mono font-semibold">${money(d.total)}</td>
+                        <td class="p-4 text-right font-mono">${d.count}</td>
+                    </tr>`;
+                });
+                document.getElementById("daily-body").innerHTML =
+                    rows.join("") || `<tr><td colspan="5" class="p-8 text-center text-slate-400">No daily revenue yet.</td></tr>`;
+            }, showError),
+
+            db.collection("wallets").doc("blinknpay_revenue").onSnapshot((doc) => {
+                set("wallet", money(doc.data()?.balance));
+            }, showError),
+        ];
+
+        // ----- Ledger Entries -----
+        const MAX_ROWS = 200;
+        let entries = [];
+
+        const toDate = (e) => {
+            const v = e.createdAt || e.timestamp || e.updatedAt;
+            const d = v?.toDate ? v.toDate() : new Date(v || 0);
+            return isNaN(d) ? new Date(0) : d;
+        };
+
+        function render() {
+            const q = document.getElementById("search").value.toLowerCase();
+            const rows = entries
+                .filter((e) => JSON.stringify(e).toLowerCase().includes(q))
+                .slice(0, MAX_ROWS)
+                .map((e) => {
+                    const when = toDate(e);
+                    const account = e.merchantId || e.customerId || e.userId || e.walletId || "-";
+                    const details = Object.entries(e)
+                        .map(([k, v]) => `${k}: ${v?.toDate ? v.toDate().toLocaleString("en-KE") : typeof v === "object" ? JSON.stringify(v) : v}`)
+                        .join("\n");
+                    return `<tr>
+                        <td class="p-4 text-xs">${when.getTime() ? esc(when.toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })) : "-"}</td>
+                        <td class="p-4 font-medium">${esc(e.type || e.entryType || "-")}</td>
+                        <td class="p-4 font-mono text-xs">${esc(account)}</td>
+                        <td class="p-4 text-right font-mono font-semibold">${e.amount === undefined ? "-" : money(e.amount)}</td>
+                        <td class="p-4 text-xs"><details><summary class="cursor-pointer text-indigo-600">View</summary>
+                            <pre class="mt-2 whitespace-pre-wrap">${esc(details)}</pre></details></td>
+                    </tr>`;
+                });
+            document.getElementById("ledger-body").innerHTML =
+                rows.join("") || `<tr><td colspan="5" class="p-8 text-center text-slate-400">No ledger entries found.</td></tr>`;
+        }
+
+        document.getElementById("search").addEventListener("input", render);
+
+        const ledgerListeners = () => [
+            db.collection("ledger_entries").onSnapshot((snap) => {
+                entries = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() })).sort((a, b) => toDate(b) - toDate(a));
+                render();
+            }, showError),
+        ];
+
+        // ----- Views and admin sign-in -----
+        const auth = firebase.auth();
+        const button = document.getElementById("auth-button");
+        const status = document.getElementById("status");
+        const titles = { overview: "Platform Command Center", revenue: "Platform Revenue", ledger: "Ledger Entries" };
+        const links = [...document.querySelectorAll('aside nav a[href^="#"]')];
+        const active = links[0].className;
+        const idle = links[1].className;
+        let stop = [];
+
+        function showView() {
+            const name = titles[location.hash.slice(1)] ? location.hash.slice(1) : "overview";
+            const locked = name !== "overview" && !auth.currentUser;
+            for (const view of Object.keys(titles)) {
+                document.getElementById(`view-${view}`).classList.toggle("hidden", view !== name || locked);
+            }
+            document.getElementById("page-title").textContent = titles[name];
+            links.forEach((a) => { a.className = a.getAttribute("href") === `#${name}` ? active : idle; });
+            status.textContent = "Sign in with your admin account to view this page.";
+            status.classList.toggle("hidden", !locked);
+            lucide.createIcons();
+        }
+
+        button.addEventListener("click", () => {
+            if (auth.currentUser) auth.signOut();
+            else auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(showError);
+        });
+
+        auth.onAuthStateChanged((user) => {
+            stop.forEach((unsubscribe) => unsubscribe());
+            stop = user ? [...revenueListeners(), ...ledgerListeners()] : [];
+            button.textContent = user ? "Sign out" : "Sign in";
+            showView();
+        });
+
+        window.addEventListener("hashchange", showView);
+    })();
     </script>
 </body>
 </html>
