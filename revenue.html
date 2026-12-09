@@ -110,9 +110,11 @@
             $("stream-status").textContent = "Live · updated " + new Date().toLocaleTimeString("en-KE", { timeZone: "Africa/Nairobi" });
         }
 
-        // Customer share = total minus merchant
+        // Customer share = total minus merchant.
+        // Total uses the larger of cumulativeRevenue and dailyRevenue so older
+        // daily docs (which only have dailyRevenue) still display correctly.
         const split = (d = {}) => {
-            const total = Number(d.cumulativeRevenue || 0);
+            const total = Math.max(Number(d.cumulativeRevenue || 0), Number(d.dailyRevenue || 0));
             const merchant = Number(d.merchantRevenue || 0);
             return { total, merchant, customer: total - merchant };
         };
