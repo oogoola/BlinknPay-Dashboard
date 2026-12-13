@@ -8,9 +8,10 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- Firebase App & Firestore SDKs (Compat) -->
+    <!-- Firebase App, Firestore & Auth SDKs (Compat) -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex flex-col md:flex-row">
 
@@ -23,9 +24,10 @@
                 <p class="text-xs text-slate-400">Real-time status tracking and monitoring from Firestore `merchants` collection</p>
             </div>
             <div class="flex items-center space-x-4">
-                <div class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span>Live Firestore Feed</span>
+                <button id="auth-button" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">Sign in</button>
+                <div id="sync-badge" class="bg-slate-800 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2">
+                    <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    <span>Awaiting Sign-In</span>
                 </div>
             </div>
         </header>
@@ -57,7 +59,7 @@
                         </thead>
                         <tbody id="merchant-status-tbody" class="divide-y divide-slate-800 text-sm">
                             <tr>
-                                <td colspan="6" class="p-8 text-center text-slate-500">Connecting to Firebase Firestore stream...</td>
+                                <td colspan="6" class="p-8 text-center text-slate-500">Sign in with your admin account to sync merchant telemetry.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -66,14 +68,37 @@
         </div>
     </main>
 
-    <!-- Persistent Layout Injector Script -->
-    <script src="layout.js"></script>
+    <!-- Admin Login Modal -->
+    <div id="login-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-white">BlinknPay Admin Sign In</h2>
+                <button id="close-login-modal" type="button" class="text-slate-400 hover:text-white text-sm font-semibold">✕</button>
+            </div>
+            <p id="login-modal-error" class="text-xs text-rose-400 font-medium hidden"></p>
+            <form id="email-login-form" class="space-y-3">
+                <div>
+                    <label for="login-email" class="block text-xs font-semibold text-slate-400 mb-1">Admin Email</label>
+                    <input id="login-email" type="email" required placeholder="erickogola4@gmail.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label for="login-password" class="block text-xs font-semibold text-slate-400 mb-1">Password</label>
+                    <input id="login-password" type="password" required placeholder="••••••••" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                    Sign in with Email
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Shared Navigation Script -->
+    <script src="sidebar.js"></script>
 
     <!-- Firebase Connection & Real-Time Sync Script -->
     <script>
-        // Live Firebase Web Configuration Credentials
         const firebaseConfig = {
-            apiKey: "AIzaSyBuUTCdsv83R8EgSSLUKTiWhCMpiJuRjto",
+            apiKey: "AIzaSyDZ2KbE7RjpjfVaktZtGktoVVEbTT26PKE",
             authDomain: "blinknpay.firebaseapp.com",
             databaseURL: "https://blinknpay-default-rtdb.europe-west1.firebasedatabase.app",
             projectId: "blinknpay",
@@ -86,31 +111,35 @@
         if (!firebase.apps.length) {
             firebase.initializeApp(firebaseConfig);
         }
+
         const db = firebase.firestore();
+        const auth = firebase.auth();
+        const tbody = document.getElementById("merchant-status-tbody");
+        const authButton = document.getElementById("auth-button");
+        const syncBadge = document.getElementById("sync-badge");
+        const loginModal = document.getElementById("login-modal");
+        const loginError = document.getElementById("login-modal-error");
+        const searchInput = document.getElementById("merchant-search-input");
 
         let allMerchantsData = [];
+        let unsubscribeMerchants = null;
 
-        // Real-time listener for the 'merchants' collection
-        db.collection("merchants").onSnapshot((snapshot) => {
-            allMerchantsData = [];
-            snapshot.forEach((doc) => {
-                allMerchantsData.push({ id: doc.id, ...doc.data() });
-            });
+        const esc = (v) => String(v ?? "").replace(/[&<>"']/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-            // Sort merchants by date (newest first)
-            allMerchantsData.sort((a, b) => {
-                const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || a.timestamp || 0);
-                const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || b.timestamp || 0);
-                return dateB - dateA; // Descending order (latest formed first)
-            });
-
-            renderMerchantTable(allMerchantsData);
-        }, (error) => {
-            console.error("Error listening to merchants collection:", error);
-            document.getElementById("merchant-status-tbody").innerHTML = `
-                <tr><td colspan="6" class="p-8 text-center text-rose-400">Failed to sync with Firebase. Check your configuration rules.</td></tr>
-            `;
-        });
+        function setBadge(state) {
+            if (!syncBadge) return;
+            if (state === "live") {
+                syncBadge.className = "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2";
+                syncBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>Live Firestore Feed</span>';
+            } else if (state === "error") {
+                syncBadge.className = "bg-rose-500/10 text-rose-400 border border-rose-500/20 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2";
+                syncBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-400"></span><span>Sync Error</span>';
+            } else {
+                syncBadge.className = "bg-slate-800 text-slate-300 border border-slate-700 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2";
+                syncBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>Awaiting Sign-In</span>';
+            }
+        }
 
         function renderMerchantTable(dataArray) {
             let rowsHTML = "";
@@ -119,23 +148,21 @@
                 rowsHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-500">No merchant documents found in Firestore.</td></tr>`;
             } else {
                 dataArray.forEach((data, index) => {
-                    const displayName = data.businessName || data.name || 'Unnamed Merchant';
-                    const rowNumber = index + 1; // Sequential numbering starting from 1 for the newest
-                    const identifierCode = data.merchantCode || data.identifier || data.terminalId || 'MER_NBI_0000';
+                    const displayName = data.businessName || data.name || "Unnamed Merchant";
+                    const rowNumber = index + 1;
+                    const identifierCode = data.merchantCode || data.identifier || data.terminalId || "MER_NBI_0000";
                     const activeChannel = data.activeChannel || "Quad-Channel Engine";
                     const walletBalance = data.balance !== undefined ? data.balance : (data.walletBalance || 0);
 
-                    // Parse and format formation date
-                    let rawDate = data.createdAt?.toDate ? data.createdAt.toDate() : (data.createdAt ? new Date(data.createdAt) : null);
-                    const formattedDate = rawDate && !isNaN(rawDate) ? rawDate.toLocaleDateString() : 'N/A';
+                    const rawDate = data.createdAt?.toDate ? data.createdAt.toDate() : (data.createdAt ? new Date(data.createdAt) : null);
+                    const formattedDate = rawDate && !isNaN(rawDate) ? rawDate.toLocaleDateString() : "N/A";
 
-                    // Determine status badge styling
                     const statusVal = (data.status || "ACTIVE").toUpperCase();
                     const isOnline = statusVal === "ACTIVE" || statusVal === "ONLINE" || statusVal === "TRUE";
-                    
-                    const statusBadge = isOnline 
-                        ? `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">${statusVal}</span>`
-                        : `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/10 text-rose-400 border border-rose-500/20">${statusVal}</span>`;
+
+                    const statusBadge = isOnline
+                        ? `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">${esc(statusVal)}</span>`
+                        : `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-rose-500/10 text-rose-400 border border-rose-500/20">${esc(statusVal)}</span>`;
 
                     rowsHTML += `
                         <tr class="hover:bg-slate-800/50 transition">
@@ -144,35 +171,79 @@
                                     ${rowNumber}
                                 </div>
                                 <div>
-                                    <span class="text-white block">${displayName}</span>
-                                    <span class="text-[10px] text-slate-500">Formed: ${formattedDate}</span>
+                                    <span class="text-white block">${esc(displayName)}</span>
+                                    <span class="text-[10px] text-slate-500">Formed: ${esc(formattedDate)}</span>
                                 </div>
                             </td>
-                            <td class="p-4 text-slate-400 font-mono text-xs">${identifierCode}</td>
-                            <td class="p-4 text-slate-300 font-mono text-xs">Lat: ${data.lat || '0.00'}, Lng: ${data.lng || '0.00'}</td>
+                            <td class="p-4 text-slate-400 font-mono text-xs">${esc(identifierCode)}</td>
+                            <td class="p-4 text-slate-300 font-mono text-xs">Lat: ${esc(data.lat || "0.00")}, Lng: ${esc(data.lng || "0.00")}</td>
                             <td class="p-4">
                                 <span class="px-2.5 py-1 rounded-full text-xs font-medium bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                                    ${activeChannel}
+                                    ${esc(activeChannel)}
                                 </span>
                             </td>
                             <td class="p-4">${statusBadge}</td>
                             <td class="p-4 text-right font-mono font-semibold text-emerald-400">
-                                KES ${walletBalance.toLocaleString()}
+                                KES ${esc(Number(walletBalance || 0).toLocaleString())}
                             </td>
                         </tr>
                     `;
                 });
             }
 
-            document.getElementById("merchant-status-tbody").innerHTML = rowsHTML;
+            tbody.innerHTML = rowsHTML;
         }
 
-        // Live search filter input handler
-        const searchInput = document.getElementById("merchant-search-input");
+        function stopMerchantListener() {
+            if (unsubscribeMerchants) {
+                unsubscribeMerchants();
+                unsubscribeMerchants = null;
+            }
+            allMerchantsData = [];
+            setBadge("signed-out");
+            tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-500">Sign in with your admin account to sync merchant telemetry.</td></tr>`;
+        }
+
+        function startMerchantListener() {
+            stopMerchantListener();
+            tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-500">Connecting to Firebase Firestore stream...</td></tr>`;
+
+            unsubscribeMerchants = db.collection("merchants").onSnapshot((snapshot) => {
+                setBadge("live");
+                allMerchantsData = [];
+                snapshot.forEach((doc) => {
+                    allMerchantsData.push({ id: doc.id, ...doc.data() });
+                });
+
+                allMerchantsData.sort((a, b) => {
+                    const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || a.timestamp || 0);
+                    const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt || b.timestamp || 0);
+                    return dateB - dateA;
+                });
+
+                const query = (searchInput?.value || "").toLowerCase();
+                const filtered = query
+                    ? allMerchantsData.filter((item) => {
+                        const name = (item.businessName || item.name || "").toLowerCase();
+                        const identifier = (item.merchantCode || item.identifier || item.terminalId || "").toLowerCase();
+                        return name.includes(query) || identifier.includes(query);
+                    })
+                    : allMerchantsData;
+
+                renderMerchantTable(filtered);
+            }, (error) => {
+                console.error("Error listening to merchants collection:", error);
+                setBadge("error");
+                tbody.innerHTML = `
+                    <tr><td colspan="6" class="p-8 text-center text-rose-400">Failed to sync with Firebase: ${esc(error.message)}</td></tr>
+                `;
+            });
+        }
+
         if (searchInput) {
             searchInput.addEventListener("input", (e) => {
                 const query = e.target.value.toLowerCase();
-                const filtered = allMerchantsData.filter(item => {
+                const filtered = allMerchantsData.filter((item) => {
                     const name = (item.businessName || item.name || "").toLowerCase();
                     const identifier = (item.merchantCode || item.identifier || item.terminalId || "").toLowerCase();
                     return name.includes(query) || identifier.includes(query);
@@ -180,6 +251,62 @@
                 renderMerchantTable(filtered);
             });
         }
+
+        function openModal() {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            loginModal.classList.remove("hidden");
+            loginModal.classList.add("flex");
+            document.getElementById("login-email").focus();
+        }
+
+        function closeModal() {
+            loginModal.classList.add("hidden");
+            loginModal.classList.remove("flex");
+        }
+
+        document.getElementById("close-login-modal").addEventListener("click", closeModal);
+        loginModal.addEventListener("click", (e) => {
+            if (e.target === loginModal) closeModal();
+        });
+
+        authButton.addEventListener("click", async () => {
+            if (auth.currentUser) {
+                await auth.signOut();
+            } else {
+                openModal();
+            }
+        });
+
+        document.getElementById("email-login-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const email = document.getElementById("login-email").value.trim();
+            const password = document.getElementById("login-password").value;
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await auth.signInWithEmailAndPassword(email, password);
+                closeModal();
+                document.getElementById("login-password").value = "";
+            } catch (err) {
+                loginError.textContent = err.message || "Sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        });
+
+        auth.onAuthStateChanged((user) => {
+            if (user) {
+                authButton.textContent = "Sign out";
+                startMerchantListener();
+            } else {
+                authButton.textContent = "Sign in";
+                stopMerchantListener();
+            }
+        });
+
+        document.addEventListener("DOMContentLoaded", () => {
+            if (window.lucide) lucide.createIcons();
+        });
     </script>
 </body>
 </html>
