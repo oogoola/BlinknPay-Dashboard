@@ -8,9 +8,10 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <!-- Firebase App & Firestore SDKs (Compat) -->
+    <!-- Firebase App, Firestore & Auth SDKs (Compat) -->
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 
     <!-- GLOBAL QUANTUM WHITE OVERRIDES (Keeps Sidebar Dark, Turns Main Screen Clean White) -->
     <style>
@@ -58,12 +59,14 @@
         main table tbody tr:hover {
             background-color: #f8fafc !important;
         }
-        main input[type="text"] {
+        main input[type="text"],
+        main input[type="email"],
+        main input[type="password"] {
             background-color: #ffffff !important;
             border-color: #cbd5e1 !important;
             color: #0f172a !important;
         }
-        main input[type="text"]::placeholder {
+        main input::placeholder {
             color: #94a3b8 !important;
         }
         .detail-drawer-bg {
@@ -80,9 +83,12 @@
             <div class="w-8 h-8 bg-indigo-600 rounded-xl flex items-center justify-center font-bold text-sm text-white">BP</div>
             <span class="text-lg font-bold bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">BlinknPay</span>
         </div>
-        <button id="mobile-menu-button" class="p-2 text-slate-400 hover:text-slate-100 focus:outline-none">
-            <i data-lucide="menu" class="w-6 h-6"></i>
-        </button>
+        <div class="flex items-center space-x-2">
+            <button id="auth-button-mobile" type="button" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">Sign in</button>
+            <button id="mobile-menu-button" type="button" class="p-2 text-slate-400 hover:text-slate-100 focus:outline-none">
+                <i data-lucide="menu" class="w-6 h-6"></i>
+            </button>
+        </div>
     </header>
 
     <!-- Mobile Drawer Overlay -->
@@ -97,15 +103,15 @@
                     <span class="text-xl font-bold tracking-wide bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">BlinknPay</span>
                 </div>
                 <!-- Close Button for Mobile Drawer -->
-                <button id="sidebar-close-button" class="md:hidden text-slate-400 hover:text-slate-100 p-1">
+                <button id="sidebar-close-button" type="button" class="md:hidden text-slate-400 hover:text-slate-100 p-1">
                     <i data-lucide="x" class="w-6 h-6"></i>
                 </button>
             </div>
             <nav id="nav" class="space-y-1"></nav>
         </div>
         <div class="p-6 border-t border-slate-800 text-xs text-slate-500 flex items-center justify-between">
-            <span class="text-slate-400">Ledger Sync Live</span>
-            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="sidebar-sync-label" class="text-slate-400">Awaiting Sign-In</span>
+            <span id="sidebar-sync-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
         </div>
     </aside>
 
@@ -117,9 +123,12 @@
                 <h1 class="text-xl font-bold text-slate-900">Wallet Liquidity & Ledgers</h1>
                 <p class="text-xs text-slate-500">Real-time tracking of platform liquidity, deposits, and customer payment sessions</p>
             </div>
-            <div class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2">
-                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>Firestore Ledger Connected</span>
+            <div class="flex items-center space-x-3">
+                <button id="auth-button" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">Sign in</button>
+                <div id="header-sync-badge" class="bg-slate-100 text-slate-600 border border-slate-200 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2">
+                    <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    <span>Awaiting Sign-In</span>
+                </div>
             </div>
         </header>
 
@@ -171,7 +180,7 @@
                         </thead>
                         <tbody id="ledger-table-body" class="divide-y divide-slate-100 text-sm">
                             <tr>
-                                <td colspan="5" class="p-8 text-center text-slate-400">Connecting to Firebase Firestore ledger stream...</td>
+                                <td colspan="5" class="p-8 text-center text-slate-400">Sign in with your admin account to sync wallet ledgers.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -180,6 +189,35 @@
 
         </div>
     </main>
+
+    <!-- Admin Login Modal -->
+    <div id="login-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-slate-900">BlinknPay Admin Sign In</h2>
+                <button id="close-login-modal" type="button" class="text-slate-400 hover:text-slate-700 text-sm font-semibold">✕</button>
+            </div>
+            <p id="login-modal-error" class="text-xs text-rose-600 font-medium hidden"></p>
+            <form id="email-login-form" class="space-y-3">
+                <div>
+                    <label for="login-email" class="block text-xs font-semibold text-slate-600 mb-1">Admin Email</label>
+                    <input id="login-email" type="email" required placeholder="erickogola4@gmail.com" class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label for="login-password" class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+                    <input id="login-password" type="password" required placeholder="••••••••" class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-indigo-500">
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                    Sign in with Email
+                </button>
+            </form>
+            <div class="pt-2 border-t border-slate-200">
+                <button id="google-signin-btn" type="button" class="w-full py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition">
+                    Continue with Google
+                </button>
+            </div>
+        </div>
+    </div>
 
     <!-- Application Logic & Firebase Synchronization Script -->
     <script>
@@ -213,11 +251,6 @@
             }
         }
 
-        window.addEventListener('DOMContentLoaded', () => {
-            renderSidebar();
-            lucide.createIcons();
-        });
-
         // Mobile Sidebar Drawer Toggle Control
         const sidebar = document.getElementById('sidebar');
         const sidebarOverlay = document.getElementById('sidebar-overlay');
@@ -235,7 +268,7 @@
 
         // Live Firebase Web Configuration Credentials
         const firebaseConfig = {
-            apiKey: "AIzaSyBuUTCdsv83R8EgSSLUKtiWhCMpiJuRjto",
+            apiKey: "AIzaSyDZ2KbE7RjpjfVaktZtGktoVVEbTT26PKE",
             authDomain: "blinknpay.firebaseapp.com",
             databaseURL: "https://blinknpay-default-rtdb.europe-west1.firebasedatabase.app",
             projectId: "blinknpay",
@@ -249,6 +282,7 @@
             firebase.initializeApp(firebaseConfig);
         }
         const db = firebase.firestore();
+        const auth = firebase.auth();
         const $ = (id) => document.getElementById(id);
 
         // ----- Helpers -----
@@ -292,10 +326,40 @@
 
         const shortId = (id) => id.length > 10 ? `Merchant ${id.slice(0, 6)}…` : id;
 
+        function setSyncState(mode) {
+            const badge = $("header-sync-badge");
+            const label = $("sidebar-sync-label");
+            const dot = $("sidebar-sync-dot");
+
+            if (mode === "live") {
+                if (badge) {
+                    badge.className = "bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2";
+                    badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>Firestore Ledger Connected</span>';
+                }
+                if (label) label.textContent = "Ledger Sync Live";
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse";
+            } else if (mode === "error") {
+                if (badge) {
+                    badge.className = "bg-rose-50 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2";
+                    badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>Ledger Sync Error</span>';
+                }
+                if (label) label.textContent = "Sync Error";
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
+            } else {
+                if (badge) {
+                    badge.className = "bg-slate-100 text-slate-600 border border-slate-200 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2";
+                    badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>Awaiting Sign-In</span>';
+                }
+                if (label) label.textContent = "Awaiting Sign-In";
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-slate-500";
+            }
+        }
+
         // ----- Live data -----
         const state = { users: null, transactions: null, merchants: null };
         let clusteredCustomerData = [];
-        const openKeys = new Set();   // keeps expanded rows open when live data refreshes
+        const openKeys = new Set(); // keeps expanded rows open when live data refreshes
+        let unsubscribers = [];
 
         // Total system liquidity = customer wallets (users) + merchant wallets
         function updateSystemLiquidity() {
@@ -307,6 +371,8 @@
 
         function rebuildLedger() {
             if (!state.users || !state.transactions || !state.merchants) return;
+
+            setSyncState("live");
 
             // Lookups
             const byUid = {};
@@ -378,7 +444,7 @@
                     id: doc.id,
                     amount: amount,
                     merchant: merchant,
-                    channel: tx.channel || "BLE / Ultrasound",
+                    channel: tx.channel || "Quad-Channel Engine",
                     status: tx.status || "completed",
                     date: when
                 });
@@ -483,28 +549,135 @@
 
         function ledgerError(source, error) {
             console.error("Error fetching " + source + ":", error);
+            setSyncState("error");
             $("ledger-table-body").innerHTML = `
-                <tr><td colspan="5" class="p-8 text-center text-rose-600">Error loading ${esc(source)}. Check Firestore rules.</td></tr>
+                <tr><td colspan="5" class="p-8 text-center text-rose-600">Error loading ${esc(source)}: ${esc(error.message)}</td></tr>
             `;
         }
 
-        // ----- Live listeners -----
-        db.collection("users").onSnapshot((snapshot) => {
-            state.users = snapshot;
-            updateSystemLiquidity();
-            rebuildLedger();
-        }, (error) => ledgerError("users", error));
+        function stopWalletListeners() {
+            unsubscribers.forEach((unsub) => {
+                if (typeof unsub === "function") unsub();
+            });
+            unsubscribers = [];
+            state.users = null;
+            state.transactions = null;
+            state.merchants = null;
+            clusteredCustomerData = [];
+            $("total-liquidity").textContent = "KES 0.00";
+            $("total-volume").textContent = "KES 0.00";
+            setSyncState("signed-out");
+            $("ledger-table-body").innerHTML = `
+                <tr><td colspan="5" class="p-8 text-center text-slate-400">Sign in with your admin account to sync wallet ledgers.</td></tr>
+            `;
+        }
 
-        db.collection("merchants").onSnapshot((snapshot) => {
-            state.merchants = snapshot;
-            updateSystemLiquidity();
-            rebuildLedger();
-        }, (error) => ledgerError("merchants", error));
+        function startWalletListeners() {
+            stopWalletListeners();
+            $("ledger-table-body").innerHTML = `
+                <tr><td colspan="5" class="p-8 text-center text-slate-400">Connecting to Firebase Firestore ledger stream...</td></tr>
+            `;
 
-        db.collection("transactions").onSnapshot((snapshot) => {
-            state.transactions = snapshot;
-            rebuildLedger();
-        }, (error) => ledgerError("transactions", error));
+            const unsubUsers = db.collection("users").onSnapshot((snapshot) => {
+                state.users = snapshot;
+                updateSystemLiquidity();
+                rebuildLedger();
+            }, (error) => ledgerError("users", error));
+
+            const unsubMerchants = db.collection("merchants").onSnapshot((snapshot) => {
+                state.merchants = snapshot;
+                updateSystemLiquidity();
+                rebuildLedger();
+            }, (error) => ledgerError("merchants", error));
+
+            const unsubTransactions = db.collection("transactions").onSnapshot((snapshot) => {
+                state.transactions = snapshot;
+                rebuildLedger();
+            }, (error) => ledgerError("transactions", error));
+
+            unsubscribers = [unsubUsers, unsubMerchants, unsubTransactions];
+        }
+
+        // ----- Auth Modal & Session -----
+        const loginModal = $("login-modal");
+        const loginError = $("login-modal-error");
+        const authButton = $("auth-button");
+        const authButtonMobile = $("auth-button-mobile");
+
+        function setAuthButtonsText(label) {
+            if (authButton) authButton.textContent = label;
+            if (authButtonMobile) authButtonMobile.textContent = label;
+        }
+
+        function openModal() {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            loginModal.classList.remove("hidden");
+            loginModal.classList.add("flex");
+            $("login-email").focus();
+        }
+
+        function closeModal() {
+            loginModal.classList.add("hidden");
+            loginModal.classList.remove("flex");
+        }
+
+        $("close-login-modal").addEventListener("click", closeModal);
+        loginModal.addEventListener("click", (e) => {
+            if (e.target === loginModal) closeModal();
+        });
+
+        const handleAuthClick = async () => {
+            if (auth.currentUser) {
+                await auth.signOut();
+            } else {
+                openModal();
+            }
+        };
+
+        authButton?.addEventListener("click", handleAuthClick);
+        authButtonMobile?.addEventListener("click", handleAuthClick);
+
+        $("email-login-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await auth.signInWithEmailAndPassword($("login-email").value.trim(), $("login-password").value);
+                closeModal();
+                $("login-password").value = "";
+            } catch (err) {
+                loginError.textContent = err.message || "Sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        });
+
+        $("google-signin-btn").addEventListener("click", async () => {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+                closeModal();
+            } catch (err) {
+                loginError.textContent = err.message || "Google sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        });
+
+        auth.onAuthStateChanged((user) => {
+            if (user) {
+                setAuthButtonsText("Sign out");
+                startWalletListeners();
+            } else {
+                setAuthButtonsText("Sign in");
+                stopWalletListeners();
+            }
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            renderSidebar();
+            if (window.lucide) lucide.createIcons();
+        });
     </script>
 </body>
 </html>
