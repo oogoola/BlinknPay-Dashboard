@@ -8,6 +8,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
     <style>
         .plot { display: flex; height: 12rem; gap: 2px; border-top: 1px solid #1e293b; border-bottom: 1px solid #1e293b; }
         .col { display: flex; flex: 1; min-width: 0; height: 100%; gap: 2px; }
@@ -28,15 +29,18 @@
         <header class="border-b border-slate-800 px-6 py-5 flex items-center justify-between gap-4">
             <div>
                 <h1 class="text-xl font-bold">Platform Analytics</h1>
-                <p id="stream-status" class="text-xs text-slate-400">Connecting...</p>
+                <p id="stream-status" class="text-xs text-slate-400">Awaiting admin sign-in...</p>
             </div>
-            <span class="md:hidden flex items-center gap-3 text-xs font-semibold text-indigo-400">
-                <a href="index.html" class="hover:underline">Home</a>
-                <a href="analytics.html" class="hover:underline">Analytics</a>
-            </span>
+            <div class="flex items-center gap-3">
+                <button id="auth-button" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">Sign in</button>
+                <span class="md:hidden flex items-center gap-3 text-xs font-semibold text-indigo-400">
+                    <a href="index.html" class="hover:underline">Home</a>
+                    <a href="analytics.html" class="hover:underline">Analytics</a>
+                </span>
+            </div>
         </header>
         <div class="p-6 space-y-6">
-            <p id="status" class="text-sm text-slate-400">Loading analytics...</p>
+            <p id="status" class="text-sm text-slate-400">Sign in with your admin account to load analytics.</p>
             <div id="content" class="space-y-6 hidden">
                 <div id="kpis" class="grid grid-cols-2 xl:grid-cols-4 gap-4"></div>
                 <div id="charts" class="grid grid-cols-1 xl:grid-cols-2 gap-6"></div>
@@ -44,18 +48,52 @@
         </div>
     </main>
 
+    <!-- Admin Login Modal -->
+    <div id="login-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-white">BlinknPay Admin Sign In</h2>
+                <button id="close-login-modal" type="button" class="text-slate-400 hover:text-white text-sm font-semibold">✕</button>
+            </div>
+            <p id="login-modal-error" class="text-xs text-rose-400 font-medium hidden"></p>
+            <form id="email-login-form" class="space-y-3">
+                <div>
+                    <label for="login-email" class="block text-xs font-semibold text-slate-400 mb-1">Admin Email</label>
+                    <input id="login-email" type="email" required placeholder="erickogola4@gmail.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label for="login-password" class="block text-xs font-semibold text-slate-400 mb-1">Password</label>
+                    <input id="login-password" type="password" required placeholder="••••••••" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                    Sign in with Email
+                </button>
+            </form>
+            <div class="pt-2 border-t border-slate-800">
+                <button id="google-signin-btn" type="button" class="w-full py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 text-xs font-semibold transition">
+                    Continue with Google
+                </button>
+            </div>
+        </div>
+    </div>
+
     <div id="tip" class="hidden fixed z-50 pointer-events-none bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-xs whitespace-pre"></div>
 
     <script>
         if (!firebase.apps.length) {
             firebase.initializeApp({
-                apiKey: "AIzaSyBuUTCdsv83R8EgSSLUKTiWhCMpiJuRjto",
+                apiKey: "AIzaSyDZ2KbE7RjpjfVaktZtGktoVVEbTT26PKE",
                 authDomain: "blinknpay.firebaseapp.com",
+                databaseURL: "https://blinknpay-default-rtdb.europe-west1.firebasedatabase.app",
                 projectId: "blinknpay",
-                appId: "1:358623370620:web:9951ca49e4fdbcc66318f9"
+                storageBucket: "blinknpay.appspot.com",
+                messagingSenderId: "358623370620",
+                appId: "1:358623370620:web:9951ca49e4fdbcc66318f9",
+                measurementId: "G-8GGMZB1T04"
             });
         }
         const db = firebase.firestore();
+        const auth = firebase.auth();
         const $ = (id) => document.getElementById(id);
 
         // ----- Sidebar -----
@@ -98,6 +136,7 @@
         const num = (n) => Math.round(Number(n) || 0).toLocaleString("en-KE");
         const money = (n) => "KES " + num(n);
         const short = (n) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+        const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
         const dayFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" });
         const hourFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", hour: "2-digit", hourCycle: "h23" });
 
@@ -131,29 +170,29 @@
             const bar = (value, color) => `<div style="height:${Math.max(0, value) / max * 100}%;background:${color};min-height:${value > 0 ? 2 : 0}px;border-radius:3px 3px 0 0;width:100%"></div>`;
 
             const columns = labels.map((_, i) => `
-                <div data-tip="${tip(i)}" class="col ${stacked ? "stacked" : "grouped"}">
+                <div data-tip="${esc(tip(i))}" class="col ${stacked ? "stacked" : "grouped"}">
                     ${series.map((s) => bar(s.values[i], s.color)).join("")}
                 </div>`).join("");
 
             const legend = series.length > 1 ? series.map((s) =>
-                `<span class="flex items-center gap-1"><span style="width:10px;height:10px;border-radius:2px;background:${s.color}"></span>${s.name}</span>`).join("") : "";
+                `<span class="flex items-center gap-1"><span style="width:10px;height:10px;border-radius:2px;background:${s.color}"></span>${esc(s.name)}</span>`).join("") : "";
 
             return `
                 <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 min-w-0">
                     <div class="flex flex-wrap justify-between gap-2 mb-4">
-                        <h3 class="font-bold">${title}</h3>
+                        <h3 class="font-bold">${esc(title)}</h3>
                         <div class="flex gap-4 text-xs text-slate-300">${legend}</div>
                     </div>
-                    <div class="text-xs text-slate-500 mb-1">${short(max)}</div>
+                    <div class="text-xs text-slate-500 mb-1">${esc(short(max))}</div>
                     <div class="plot">${columns}</div>
                     <div class="flex justify-between text-xs text-slate-500 mt-2">
-                        <span>${labels[0]}</span><span>${labels[Math.floor(labels.length / 2)]}</span><span>${labels[labels.length - 1]}</span>
+                        <span>${esc(labels[0])}</span><span>${esc(labels[Math.floor(labels.length / 2)])}</span><span>${esc(labels[labels.length - 1])}</span>
                     </div>
-                    <details class="mt-3 text-xs" data-title="${title}">
+                    <details class="mt-3 text-xs" data-title="${esc(title)}">
                         <summary class="cursor-pointer text-indigo-400">View table</summary>
                         <div class="max-h-48 overflow-auto"><table class="w-full mt-2 text-left">
-                            <tr class="text-slate-400"><th>Period</th>${series.map((s) => `<th>${s.name}</th>`).join("")}</tr>
-                            ${labels.map((label, i) => `<tr><td>${label}</td>${series.map((s) => `<td>${format(s.values[i])}</td>`).join("")}</tr>`).join("")}
+                            <tr class="text-slate-400"><th>Period</th>${series.map((s) => `<th>${esc(s.name)}</th>`).join("")}</tr>
+                            ${labels.map((label, i) => `<tr><td>${esc(label)}</td>${series.map((s) => `<td>${esc(format(s.values[i]))}</td>`).join("")}</tr>`).join("")}
                         </table></div>
                     </details>
                 </section>`;
@@ -169,11 +208,12 @@
         });
 
         // ----- Calculate and draw -----
-        const data = {};
+        const COLLECTIONS = ["transactions", "merchants", "users", "payout_requests", "revenue_stats"];
+        let data = {};
+        let unsubscribers = [];
 
         function render() {
-            const names = ["transactions", "merchants", "users", "payout_requests", "revenue_stats"];
-            const waiting = names.filter((name) => !data[name]);
+            const waiting = COLLECTIONS.filter((name) => !data[name]);
             if (waiting.length) return;
 
             $("status").classList.add("hidden");
@@ -185,15 +225,15 @@
             const today = days[29];
 
             const recent = transactions.filter((t) => dayOf(t) >= days[0]);
-            const paid = transactions.filter((t) => SUCCESS.includes(t.status));
-            const paidRecent = recent.filter((t) => SUCCESS.includes(t.status));
-            const failedRecent = recent.filter((t) => t.status === "FAILED");
+            const paid = transactions.filter((t) => SUCCESS.includes((t.status || "").toUpperCase()));
+            const paidRecent = recent.filter((t) => SUCCESS.includes((t.status || "").toUpperCase()));
+            const failedRecent = recent.filter((t) => (t.status || "").toUpperCase() === "FAILED");
             const finished = paidRecent.length + failedRecent.length;
 
             // Revenue documents: merchant share is recorded, customer share is the rest
             const revenue = {};
             stats.forEach((doc) => {
-                const total = Number(doc.cumulativeRevenue || 0);
+                const total = Math.max(Number(doc.cumulativeRevenue || 0), Number(doc.dailyRevenue || 0));
                 const merchant = Number(doc.merchantRevenue || 0);
                 revenue[doc.id] = { total, merchant, customer: total - merchant };
             });
@@ -206,7 +246,7 @@
                 .map((t) => t.customerId || t.userId || t.senderId || t.phoneNumber || t.phone)
                 .filter(Boolean)).size;
             const dau = activeSince(today), mau = activeSince(days[0]);
-            const withdrawn = payouts.filter((p) => p.status === "COMPLETED" && dayOf(p) >= days[0]);
+            const withdrawn = payouts.filter((p) => (p.status || "").toUpperCase() === "COMPLETED" && dayOf(p) >= days[0]);
 
             $("kpis").innerHTML = [
                 ["Volume (30 days)", money(sum(paidRecent, (t) => t.amount)), `${num(paidRecent.length)} successful payments`],
@@ -223,9 +263,9 @@
                 ["Active in 30 days", num(mau), mau ? `${(dau / mau * 100).toFixed(1)}% active today` : "No activity"]
             ].map(([label, value, note]) => `
                 <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-                    <p class="text-xs uppercase text-slate-400">${label}</p>
-                    <h3 class="text-2xl font-bold mt-1">${value}</h3>
-                    <p class="text-xs text-slate-500 mt-1">${note}</p>
+                    <p class="text-xs uppercase text-slate-400">${esc(label)}</p>
+                    <h3 class="text-2xl font-bold mt-1">${esc(value)}</h3>
+                    <p class="text-xs text-slate-500 mt-1">${esc(note)}</p>
                 </div>`).join("");
 
             const volume = (keys) => keys.map((key) => sum(paid.filter((t) => dayOf(t).startsWith(key)), (t) => t.amount));
@@ -254,18 +294,98 @@
             $("stream-status").textContent = "Live · updated " + new Date().toLocaleTimeString("en-KE", { timeZone: "Africa/Nairobi" });
         }
 
-        // ----- Live listeners (no sign-in required) -----
         function showError(name, error) {
             console.error(name, error);
             $("status").textContent = `Could not load "${name}": ${error.message}`;
+            $("status").className = "text-sm text-rose-400 font-medium";
             $("status").classList.remove("hidden");
         }
 
-        ["transactions", "merchants", "users", "payout_requests", "revenue_stats"].forEach((name) => {
-            db.collection(name).onSnapshot((snap) => {
-                data[name] = snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
-                render();
-            }, (error) => showError(name, error));
+        function stopAnalyticsListeners() {
+            unsubscribers.forEach((unsub) => {
+                if (typeof unsub === "function") unsub();
+            });
+            unsubscribers = [];
+            data = {};
+            $("content").classList.add("hidden");
+            $("kpis").innerHTML = "";
+            $("charts").innerHTML = "";
+            $("tip").classList.add("hidden");
+            $("status").textContent = "Sign in with your admin account to load analytics.";
+            $("status").className = "text-sm text-slate-400";
+            $("status").classList.remove("hidden");
+            $("stream-status").textContent = "Awaiting admin sign-in...";
+        }
+
+        function startAnalyticsListeners() {
+            stopAnalyticsListeners();
+            $("status").textContent = "Loading analytics...";
+            $("status").className = "text-sm text-slate-400";
+            $("status").classList.remove("hidden");
+            $("stream-status").textContent = "Connecting...";
+
+            unsubscribers = COLLECTIONS.map((name) =>
+                db.collection(name).onSnapshot((snap) => {
+                    data[name] = snap.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
+                    render();
+                }, (error) => showError(name, error))
+            );
+        }
+
+        const loginModal = $("login-modal");
+        const loginError = $("login-modal-error");
+
+        function openModal() {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            loginModal.classList.remove("hidden");
+            loginModal.classList.add("flex");
+            $("login-email").focus();
+        }
+
+        function closeModal() {
+            loginModal.classList.add("hidden");
+            loginModal.classList.remove("flex");
+        }
+
+        $("close-login-modal").onclick = closeModal;
+        loginModal.onclick = (e) => { if (e.target === loginModal) closeModal(); };
+
+        $("email-login-form").onsubmit = async (e) => {
+            e.preventDefault();
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await auth.signInWithEmailAndPassword($("login-email").value.trim(), $("login-password").value);
+                closeModal();
+                $("login-password").value = "";
+            } catch (err) {
+                loginError.textContent = err.message || "Sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        };
+
+        $("google-signin-btn").onclick = async () => {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+                closeModal();
+            } catch (err) {
+                loginError.textContent = err.message || "Google sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        };
+
+        $("auth-button").onclick = () => auth.currentUser ? auth.signOut() : openModal();
+
+        auth.onAuthStateChanged((user) => {
+            $("auth-button").textContent = user ? "Sign out" : "Sign in";
+            if (user) {
+                startAnalyticsListeners();
+            } else {
+                stopAnalyticsListeners();
+            }
         });
     </script>
 </body>
