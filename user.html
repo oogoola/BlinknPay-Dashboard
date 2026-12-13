@@ -548,4 +548,47 @@
         document.getElementById("email-login-form").addEventListener("submit", async (e) => {
             e.preventDefault();
             const email = document.getElementById("login-email").value.trim();
-            const password = document.
+            const password = document.getElementById("login-password").value;
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+                closeModal();
+                document.getElementById("login-password").value = "";
+            } catch (err) {
+                loginError.textContent = err.message || "Sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        });
+
+        document.getElementById("google-signin-btn").addEventListener("click", async () => {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await signInWithPopup(auth, new GoogleAuthProvider());
+                closeModal();
+            } catch (err) {
+                loginError.textContent = err.message || "Google sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        });
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                authButton.textContent = "Sign out";
+                if (sessionLabel) sessionLabel.textContent = user.email || "Admin Portal";
+                startUsersListener();
+            } else {
+                authButton.textContent = "Sign in";
+                if (sessionLabel) sessionLabel.textContent = "Admin Portal";
+                stopUsersListener();
+            }
+        });
+
+        window.addEventListener("DOMContentLoaded", () => {
+            renderTableHeader();
+            if (window.lucide) lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
