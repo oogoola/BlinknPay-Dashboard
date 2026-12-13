@@ -99,8 +99,8 @@
             </nav>
         </div>
         <div class="p-4 border-t border-slate-800 text-xs text-slate-500 flex items-center justify-between">
-            <span id="sidebar-admin-label">Firebase Sync Active</span>
-            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="sidebar-admin-label">Awaiting Sign-In</span>
+            <span id="sidebar-sync-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
         </div>
     </aside>
 
@@ -250,12 +250,32 @@
         // Same field order the backend uses for customer wallet balances
         const walletBalance = (u = {}) => Number(u.ledgerBalance ?? u.walletBalance ?? u.balance ?? 0);
 
+        function setStreamBadge(mode, text) {
+            const dot = $("sidebar-sync-dot");
+            const label = $("sidebar-admin-label");
+            if (mode === "live") {
+                statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>${esc(text || "Live Sync")}</span>`;
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse";
+                if (label) label.textContent = "Firebase Sync Active";
+            } else if (mode === "error") {
+                statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>${esc(text || "Sync Error")}</span>`;
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
+                if (label) label.textContent = "Sync Error";
+            } else {
+                statusEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span><span>${esc(text || "Awaiting Sign-In")}</span>`;
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-slate-500";
+                if (label) label.textContent = "Awaiting Sign-In";
+            }
+        }
+
         // ----- Live data -----
         const state = { users: null, transactions: null };
         let unsubscribers = [];
 
         function render() {
             if (!state.users || !state.transactions) return;
+
+            setStreamBadge("live", "Live · Firestore");
 
             // Build user lookups (by uid and by phone)
             const byUid = {};
@@ -356,4 +376,110 @@
                         <td class="p-4 text-right text-xs">${balanceCell}</td>
                         <td class="p-4 font-mono font-semibold text-emerald-600">${money(cust.totalAmount)}</td>
                         <td class="p-4 text-center">
-                            <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-indigo-50 text-indigo-700 border
+                            <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-full text-xs font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">${cust.count}</span>
+                        </td>
+                        <td class="p-4 text-right text-slate-500 text-xs font-mono">${esc(formatWhen(cust.lastDate))}</td>
+                    </tr>
+                `;
+            });
+
+            tbodyEl.innerHTML = rows;
+        }
+
+        function stopListeners() {
+            unsubscribers.forEach((unsub) => {
+                if (typeof unsub === "function") unsub();
+            });
+            unsubscribers = [];
+            state.users = null;
+            state.transactions = null;
+            $("wallet-total").textContent = "KES 0";
+            $("wallet-count").textContent = "0";
+            $("wallet-count-note").textContent = "Out of 0 registered users";
+            setStreamBadge("signed-out", "Awaiting Sign-In");
+            tbodyEl.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400">Sign in with your admin account to sync customer profiles and transactions.</td></tr>`;
+        }
+
+        function startListeners() {
+            stopListeners();
+            setStreamBadge("live", "Syncing...");
+            tbodyEl.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400">Connecting to Firestore...</td></tr>`;
+
+            const unsubUsers = db.collection("users").onSnapshot((snap) => {
+                state.users = snap;
+                render();
+            }, (err) => {
+                console.error("Failed to sync users:", err);
+                setStreamBadge("error", "Sync Error");
+                tbodyEl.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-rose-600">Failed to load users: ${esc(err.message)}</td></tr>`;
+            });
+
+            const unsubTx = db.collection("transactions").onSnapshot((snap) => {
+                state.transactions = snap;
+                render();
+            }, (err) => {
+                console.error("Failed to sync transactions:", err);
+                setStreamBadge("error", "Sync Error");
+                tbodyEl.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-rose-600">Failed to load transactions: ${esc(err.message)}</td></tr>`;
+            });
+
+            unsubscribers = [unsubUsers, unsubTx];
+        }
+
+        // ----- Auth Modal & Session -----
+        function openModal() {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            loginModal.classList.remove("hidden");
+            loginModal.classList.add("flex");
+            $("login-email").focus();
+        }
+
+        function closeModal() {
+            loginModal.classList.add("hidden");
+            loginModal.classList.remove("flex");
+        }
+
+        $("close-login-modal").addEventListener("click", closeModal);
+        loginModal.addEventListener("click", (e) => {
+            if (e.target === loginModal) closeModal();
+        });
+
+        authButton.addEventListener("click", async () => {
+            if (auth.currentUser) {
+                await auth.signOut();
+            } else {
+                openModal();
+            }
+        });
+
+        $("email-login-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await auth.signInWithEmailAndPassword($("login-email").value.trim(), $("login-password").value);
+                closeModal();
+                $("login-password").value = "";
+            } catch (err) {
+                loginError.textContent = err.message || "Sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        });
+
+        auth.onAuthStateChanged((user) => {
+            if (user) {
+                authButton.textContent = "Sign out";
+                startListeners();
+            } else {
+                authButton.textContent = "Sign in";
+                stopListeners();
+            }
+        });
+
+        window.addEventListener("DOMContentLoaded", () => {
+            if (window.lucide) lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
