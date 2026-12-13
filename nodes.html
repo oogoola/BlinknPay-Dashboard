@@ -8,58 +8,25 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Firebase App, Firestore & Auth SDKs (Compat) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex">
 
     <!-- Sidebar Navigation -->
-    <aside class="w-64 bg-slate-900 border-r border-slate-800 flex flex-col justify-between hidden md:flex sticky top-0 h-screen">
+    <aside class="w-64 bg-slate-900 border-r border-slate-800 flex flex-col justify-between hidden md:flex sticky top-0 h-screen overflow-y-auto shrink-0">
         <div class="p-6">
             <div class="flex items-center space-x-3 mb-8">
                 <div class="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center font-bold text-lg text-white">BP</div>
                 <span class="text-xl font-bold tracking-wide bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">BlinknPay</span>
             </div>
-            <nav class="space-y-1">
-                <a href="index.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
-                    <span>Overview</span>
-                </a>
-                <a href="merchant.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="store" class="w-5 h-5"></i>
-                    <span>Merchants</span>
-                </a>
-                <a href="customer.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="users" class="w-5 h-5"></i>
-                    <span>Customers</span>
-                </a>
-                <a href="nodes.html" class="flex items-center space-x-3 px-4 py-3 bg-indigo-600/10 text-indigo-400 rounded-xl font-medium border border-indigo-500/20 text-sm">
-                    <i data-lucide="cpu" class="w-5 h-5"></i>
-                    <span>Hardware Nodes</span>
-                </a>
-                <a href="rpids.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="radio" class="w-5 h-5"></i>
-                    <span>Quad-Channel RPIDs</span>
-                </a>
-                <a href="wallets.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="wallet" class="w-5 h-5"></i>
-                    <span>Wallet Ledgers</span>
-                </a>
-                <a href="analytics.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
-                    <span>Analytics</span>
-                </a>
-                <a href="disputes.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
-                    <span>Disputes</span>
-                </a>
-                <a href="settings.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="settings" class="w-5 h-5"></i>
-                    <span>Settings</span>
-                </a>
-            </nav>
+            <nav id="nav" class="space-y-1"></nav>
         </div>
         <div class="p-6 border-t border-slate-800 text-xs text-slate-500 flex items-center justify-between">
-            <span>Hardware Mesh Active</span>
-            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="sidebar-mesh-label">Awaiting Sign-In</span>
+            <span id="sidebar-mesh-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
         </div>
     </aside>
 
@@ -69,151 +36,473 @@
         <header class="h-20 bg-slate-900/50 backdrop-blur border-b border-slate-800 px-8 flex items-center justify-between sticky top-0 z-10">
             <div>
                 <h1 class="text-xl font-bold">Proximity Hardware Nodes</h1>
-                <p class="text-xs text-slate-400">Track physical merchant beacons, ultrasonic transceivers, and gateway statuses across deployments</p>
+                <p id="stream-status" class="text-xs text-slate-400">Sign in with your admin account to monitor active hardware nodes</p>
             </div>
             <div class="flex items-center space-x-3">
-                <button onclick="alert('Scanning hardware mesh for active nodes...')" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition flex items-center space-x-2 shadow-lg shadow-indigo-600/20">
+                <button id="refresh-mesh-btn" type="button" class="hidden bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold px-4 py-2 rounded-xl transition flex items-center space-x-2">
                     <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-                    <span>Ping Mesh Network</span>
+                    <span>Refresh Telemetry</span>
+                </button>
+                <button id="auth-button" type="button" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition shadow-lg shadow-indigo-600/20">
+                    Sign in
                 </button>
             </div>
         </header>
 
         <!-- Scrollable Content Body -->
         <div class="p-8 space-y-8 max-w-7xl w-full mx-auto pb-16">
-            
-            <!-- Metrics Overview Grid -->
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl space-y-2">
-                    <div class="flex items-center justify-between text-slate-400">
-                        <span class="text-xs font-mono">Total Active Nodes</span>
-                        <i data-lucide="cpu" class="w-4 h-4 text-indigo-400"></i>
+            <p id="status" class="text-sm text-slate-400">Sign in with your admin account to view active hardware nodes.</p>
+
+            <div id="content" class="space-y-8 hidden">
+                <!-- Live Active Metrics Overview Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl space-y-2">
+                        <div class="flex items-center justify-between text-slate-400">
+                            <span class="text-xs font-mono">True Active Nodes</span>
+                            <i data-lucide="cpu" class="w-4 h-4 text-indigo-400"></i>
+                        </div>
+                        <div id="kpi-total-active" class="text-2xl font-bold">0</div>
+                        <div id="kpi-total-note" class="text-[10px] text-emerald-400 font-mono">Live online endpoints only</div>
                     </div>
-                    <div class="text-2xl font-bold">1,428</div>
-                    <div class="text-[10px] text-emerald-400 font-mono">+12 deployed this week</div>
+                    <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl space-y-2">
+                        <div class="flex items-center justify-between text-slate-400">
+                            <span class="text-xs font-mono">BlinkBox Countertop</span>
+                            <i data-lucide="box" class="w-4 h-4 text-cyan-400"></i>
+                        </div>
+                        <div id="kpi-blinkbox" class="text-2xl font-bold">0</div>
+                        <div class="text-[10px] text-slate-500 font-mono">Dedicated Merchant Terminals</div>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl space-y-2">
+                        <div class="flex items-center justify-between text-slate-400">
+                            <span class="text-xs font-mono">Quad-Channel Active</span>
+                            <i data-lucide="radio" class="w-4 h-4 text-amber-400"></i>
+                        </div>
+                        <div id="kpi-quad" class="text-2xl font-bold">0</div>
+                        <div class="text-[10px] text-slate-500 font-mono">BlinkSync Proximity Beacons</div>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl space-y-2">
+                        <div class="flex items-center justify-between text-slate-400">
+                            <span class="text-xs font-mono">Avg Signal / Health</span>
+                            <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i>
+                        </div>
+                        <div id="kpi-signal" class="text-2xl font-bold">--</div>
+                        <div id="kpi-signal-note" class="text-[10px] text-slate-500 font-mono">Synced within active window</div>
+                    </div>
                 </div>
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl space-y-2">
-                    <div class="flex items-center justify-between text-slate-400">
-                        <span class="text-xs font-mono">CipherBeacon LE Units</span>
-                        <i data-lucide="radio" class="w-4 h-4 text-cyan-400"></i>
+
+                <!-- Active Hardware Deployment Table -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+                    <div class="p-6 border-b border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div>
+                            <h3 class="font-bold text-base">True Active Merchant Hardware Registry</h3>
+                            <p class="text-xs text-slate-400">Filtered strictly to online & active nodes synced from Firestore</p>
+                        </div>
+                        <div class="w-full sm:w-auto">
+                            <input type="text" id="node-search" placeholder="Search node ID, merchant, or terminal..." class="w-full sm:w-72 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 font-mono">
+                        </div>
                     </div>
-                    <div class="text-2xl font-bold">840</div>
-                    <div class="text-[10px] text-slate-500 font-mono">Ch-Beta Primary Stream</div>
-                </div>
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl space-y-2">
-                    <div class="flex items-center justify-between text-slate-400">
-                        <span class="text-xs font-mono">AeroPulse Transceivers</span>
-                        <i data-lucide="volume-2" class="w-4 h-4 text-amber-400"></i>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-950/80 text-slate-400 font-mono uppercase tracking-wider border-b border-slate-800">
+                                <tr>
+                                    <th class="p-4">Node ID & Hardware</th>
+                                    <th class="p-4">Merchant / Location</th>
+                                    <th class="p-4">Channel Engine</th>
+                                    <th class="p-4">Signal / Heartbeat</th>
+                                    <th class="p-4">Status</th>
+                                    <th class="p-4 text-right">Details</th>
+                                </tr>
+                            </thead>
+                            <tbody id="nodes-tbody" class="divide-y divide-slate-800/60">
+                                <tr>
+                                    <td colspan="6" class="p-8 text-center text-slate-500">Connecting to Firestore...</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
-                    <div class="text-2xl font-bold">312</div>
-                    <div class="text-[10px] text-slate-500 font-mono">Ch-Gamma Acoustic Layer</div>
-                </div>
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-xl space-y-2">
-                    <div class="flex items-center justify-between text-slate-400">
-                        <span class="text-xs font-mono">Mesh-SSID Gateways</span>
-                        <i data-lucide="wifi" class="w-4 h-4 text-emerald-400"></i>
-                    </div>
-                    <div class="text-2xl font-bold">276</div>
-                    <div class="text-[10px] text-slate-500 font-mono">Ch-Delta Local Store Tunnel</div>
                 </div>
             </div>
-
-            <!-- Hardware Deployment Table -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-                <div class="p-6 border-b border-slate-800 flex items-center justify-between">
-                    <div>
-                        <h3 class="font-bold text-base">Active Merchant Hardware Registry</h3>
-                        <p class="text-xs text-slate-400">Real-time status monitor for node-to-cloud synchronization</p>
-                    </div>
-                    <div class="flex space-x-2">
-                        <input type="text" placeholder="Search node ID or location..." class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono">
-                    </div>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs">
-                        <thead class="bg-slate-950/80 text-slate-400 font-mono uppercase tracking-wider border-b border-slate-800">
-                            <tr>
-                                <th class="p-4">Node ID & Type</th>
-                                <th class="p-4">Merchant Location</th>
-                                <th class="p-4">Quad-Channel Profile</th>
-                                <th class="p-4">Signal / RSSI</th>
-                                <th class="p-4">Status</th>
-                                <th class="p-4 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-800/60">
-                            <!-- Quantum Handshake -->
-                            <tr class="hover:bg-slate-800/30 transition">
-                                <td class="p-4 font-mono text-slate-200 flex items-center space-x-2">
-                                    <i data-lucide="radio" class="w-4 h-4 text-cyan-400"></i>
-                                    <div>
-                                        <span>Erico-QH-9042</span>
-                                        <span class="block text-[10px] text-slate-500">BLE (Quantum Handshake)</span>
-                                    </div>
-                                </td>
-                                <td class="p-4 text-slate-300">Java House, Kimathi St (Nairobi)</td>
-                                <td class="p-4"><span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded-full font-mono text-[10px]">Ch-Beta</span></td>
-                                <td class="p-4 font-mono text-emerald-400">-64 dBm</td>
-                                <td class="p-4"><span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full font-mono text-[10px]">Online</span></td>
-                                <td class="p-4 text-right"><button class="text-indigo-400 hover:underline">Configure</button></td>
-                            </tr>
-                            <!-- Helmholtz Signal -->
-                            <tr class="hover:bg-slate-800/30 transition">
-                                <td class="p-4 font-mono text-slate-200 flex items-center space-x-2">
-                                    <i data-lucide="volume-2" class="w-4 h-4 text-amber-400"></i>
-                                    <div>
-                                        <span>US-HS-4011</span>
-                                        <span class="block text-[10px] text-slate-500">Ultrasound (Helmholtz Signal)</span>
-                                    </div>
-                                </td>
-                                <td class="p-4 text-slate-300">Naivas Supermarket, Westlands</td>
-                                <td class="p-4"><span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded-full font-mono text-[10px]">Ch-Gamma</span></td>
-                                <td class="p-4 font-mono text-emerald-400">-52 dBm</td>
-                                <td class="p-4"><span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full font-mono text-[10px]">Online</span></td>
-                                <td class="p-4 text-right"><button class="text-indigo-400 hover:underline">Configure</button></td>
-                            </tr>
-                            <!--  MeshNet -->
-                            <tr class="hover:bg-slate-800/30 transition">
-                                <td class="p-4 font-mono text-slate-200 flex items-center space-x-2">
-                                    <i data-lucide="wifi" class="w-4 h-4 text-emerald-400"></i>
-                                    <div>
-                                        <span>MN-1088</span>
-                                        <span class="block text-[10px] text-slate-500">WiFi SSID (MeshNet)</span>
-                                    </div>
-                                </td>
-                                <td class="p-4 text-slate-300">Artcaffe, Two Rivers Mall</td>
-                                <td class="p-4"><span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded-full font-mono text-[10px]">Ch-Delta</span></td>
-                                <td class="p-4 font-mono text-amber-400">-78 dBm</td>
-                                <td class="p-4"><span class="bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2.5 py-1 rounded-full font-mono text-[10px]">Degraded</span></td>
-                                <td class="p-4 text-right"><button class="text-indigo-400 hover:underline">Configure</button></td>
-                            </tr>
-                            <!--  (NodeX) -->
-                            <tr class="hover:bg-slate-800/30 transition">
-                                <td class="p-4 font-mono text-slate-200 flex items-center space-x-2">
-                                    <i data-lucide="radio" class="w-4 h-4 text-cyan-400"></i>
-                                    <div>
-                                        <span>NX-0021</span>
-                                        <span class="block text-[10px] text-slate-500">Classic BT (NodeX)</span>
-                                    </div>
-                                </td>
-                                <td class="p-4 text-slate-300">Total Energies Station, Ngong Rd</td>
-                                <td class="p-4"><span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded-full font-mono text-[10px]">Ch-Alpha</span></td>
-                                <td class="p-4 font-mono text-slate-500">N/A</td>
-                                <td class="p-4"><span class="bg-rose-500/10 text-rose-400 border border-rose-500/20 px-2.5 py-1 rounded-full font-mono text-[10px]">Offline</span></td>
-                                <td class="p-4 text-right"><button class="text-indigo-400 hover:underline">Configure</button></td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
         </div>
     </main>
 
-    <!-- Script Initialization -->
+    <!-- Admin Login Modal -->
+    <div id="login-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-white">BlinknPay Admin Sign In</h2>
+                <button id="close-login-modal" type="button" class="text-slate-400 hover:text-white text-sm font-semibold">✕</button>
+            </div>
+            <p id="login-modal-error" class="text-xs text-rose-400 font-medium hidden"></p>
+            <form id="email-login-form" class="space-y-3">
+                <div>
+                    <label for="login-email" class="block text-xs font-semibold text-slate-400 mb-1">Admin Email</label>
+                    <input id="login-email" type="email" required placeholder="erickogola4@gmail.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label for="login-password" class="block text-xs font-semibold text-slate-400 mb-1">Password</label>
+                    <input id="login-password" type="password" required placeholder="••••••••" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                    Sign in with Email
+                </button>
+            </form>
+            <div class="pt-2 border-t border-slate-800">
+                <button id="google-signin-btn" type="button" class="w-full py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 text-xs font-semibold transition">
+                    Continue with Google
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase & Telemetry Script -->
     <script>
-        // Initialize Lucide icons
-        lucide.createIcons();
+        const NAV_ITEMS = [
+            ["index.html", "layout-dashboard", "Overview"],
+            ["merchant.html", "store", "Merchants"],
+            ["user.html", "user-check", "Registered Users"],
+            ["customer.html", "users", "Users Sessions"],
+            ["rpids.html", "radio", "Quad-Channel RPIDs"],
+            ["wallets.html", "wallet", "Wallet Ledgers"],
+            ["revenue.html", "banknote", "Revenue"],
+            ["ledger.html", "book-open", "Ledger Entries"],
+            ["analytics.html", "bar-chart-3", "Analytics"],
+            ["node.html", "cpu", "Hardware Nodes"],
+            ["disputes.html", "alert-triangle", "Disputes"],
+            ["settings.html", "settings", "Settings"]
+        ];
+
+        function renderSidebar() {
+            const nav = document.getElementById("nav");
+            if (!nav) return;
+            nav.innerHTML = NAV_ITEMS.map(([href, icon, label]) => {
+                const isActive = href === "node.html" || href === "nodes.html";
+                return `<a href="${href}" class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition ${
+                    isActive
+                        ? "bg-indigo-600/10 text-indigo-400 border border-indigo-500/20"
+                        : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                }"><i data-lucide="${icon}" class="w-5 h-5 shrink-0"></i><span>${label}</span></a>`;
+            }).join("");
+            if (window.lucide) lucide.createIcons();
+        }
+        renderSidebar();
+
+        if (!firebase.apps.length) {
+            firebase.initializeApp({
+                apiKey: "AIzaSyDZ2KbE7RjpjfVaktZtGktoVVEbTT26PKE",
+                authDomain: "blinknpay.firebaseapp.com",
+                databaseURL: "https://blinknpay-default-rtdb.europe-west1.firebasedatabase.app",
+                projectId: "blinknpay",
+                storageBucket: "blinknpay.appspot.com",
+                messagingSenderId: "358623370620",
+                appId: "1:358623370620:web:9951ca49e4fdbcc66318f9",
+                measurementId: "G-8GGMZB1T04"
+            });
+        }
+
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+        const $ = (id) => document.getElementById(id);
+        const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+
+        const ACTIVE_STATUSES = new Set(["ACTIVE", "ONLINE", "TRUE", "CONNECTED", "BROADCASTING"]);
+        const INACTIVE_STATUSES = new Set(["OFFLINE", "INACTIVE", "FALSE", "DEGRADED", "SUSPENDED", "DISCONNECTED"]);
+
+        function toDate(val) {
+            if (!val) return null;
+            if (typeof val.toDate === "function") return val.toDate();
+            if (val.seconds !== undefined) return new Date(val.seconds * 1000);
+            if (typeof val === "number") return new Date(val < 1e12 ? val * 1000 : val);
+            const d = new Date(val);
+            return Number.isNaN(d.getTime()) ? null : d;
+        }
+
+        function formatRelative(d) {
+            if (!d) return "Active session";
+            const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+            if (diffSec < 60) return `${diffSec}s ago`;
+            if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+            if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+            return d.toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi", day: "numeric", month: "short" });
+        }
+
+        function isTrueActiveNode(raw) {
+            if (!raw || typeof raw !== "object") return false;
+            if (raw.isActive === false || raw.online === false || raw.deleted === true) return false;
+            const statusStr = String(raw.status ?? raw.nodeStatus ?? raw.state ?? "").trim().toUpperCase();
+            if (statusStr && INACTIVE_STATUSES.has(statusStr)) return false;
+            if (raw.isActive === true || raw.online === true) return true;
+            if (statusStr && ACTIVE_STATUSES.has(statusStr)) return true;
+            return false;
+        }
+
+        const store = { hardware_nodes: [], nodes: [], merchants: [] };
+        let activeNodes = [];
+        let unsubscribers = [];
+
+        function setMeshIndicator(mode) {
+            const label = $("sidebar-mesh-label");
+            const dot = $("sidebar-mesh-dot");
+            if (mode === "live") {
+                if (label) label.textContent = "Hardware Mesh Live";
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse";
+            } else if (mode === "error") {
+                if (label) label.textContent = "Sync Error";
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
+            } else {
+                if (label) label.textContent = "Awaiting Sign-In";
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-slate-500";
+            }
+        }
+
+        function rebuildActiveNodes() {
+            const byId = new Map();
+
+            // 1. Dedicated hardware_nodes and nodes collections (strictly active/online)
+            [...store.hardware_nodes, ...store.nodes].forEach((doc) => {
+                if (!isTrueActiveNode(doc)) return;
+                const nodeId = doc.nodeId || doc.terminalId || doc.deviceId || doc.id;
+                const lastSeen = toDate(doc.lastHeartbeat || doc.lastSeen || doc.updatedAt || doc.createdAt);
+                byId.set(nodeId, {
+                    nodeId,
+                    hardwareType: doc.hardwareType || doc.deviceType || doc.model || "BlinkBox Proximity Node",
+                    merchantName: doc.merchantName || doc.businessName || doc.locationName || doc.merchantId || "Active Merchant Terminal",
+                    location: doc.location || (doc.lat && doc.lng ? `${doc.lat}, ${doc.lng}` : ""),
+                    channelProfile: doc.channelProfile || doc.activeChannel || "BlinkSync Quad-Channel",
+                    rssi: doc.rssi !== undefined && doc.rssi !== null ? Number(doc.rssi) : null,
+                    lastSeen,
+                    status: String(doc.status || "ONLINE").toUpperCase(),
+                    raw: doc
+                });
+            });
+
+            // 2. Active merchant terminals if not already represented by a dedicated hardware node doc
+            store.merchants.forEach((m) => {
+                if (!isTrueActiveNode(m)) return;
+                const nodeId = m.terminalId || m.nodeId || m.merchantCode || m.id;
+                if (byId.has(nodeId)) return;
+                const lastSeen = toDate(m.lastHeartbeat || m.lastActiveAt || m.updatedAt || m.createdAt);
+                byId.set(nodeId, {
+                    nodeId,
+                    hardwareType: m.deviceType || "BlinknPay Merchant Terminal",
+                    merchantName: m.businessName || m.name || "Active Merchant",
+                    location: m.location || (m.lat && m.lng ? `${m.lat}, ${m.lng}` : ""),
+                    channelProfile: m.activeChannel || "BlinkSync Quad-Channel",
+                    rssi: m.rssi !== undefined && m.rssi !== null ? Number(m.rssi) : null,
+                    lastSeen,
+                    status: String(m.status || "ACTIVE").toUpperCase(),
+                    raw: m
+                });
+            });
+
+            activeNodes = Array.from(byId.values()).sort((a, b) =>
+                (b.lastSeen ? b.lastSeen.getTime() : 0) - (a.lastSeen ? a.lastSeen.getTime() : 0)
+            );
+
+            updateKPIs();
+            renderTable();
+            $("status").classList.add("hidden");
+            $("content").classList.remove("hidden");
+            setMeshIndicator("live");
+            $("stream-status").textContent = `Live · ${activeNodes.length} true active node${activeNodes.length === 1 ? "" : "s"} · updated ${new Date().toLocaleTimeString("en-KE", { timeZone: "Africa/Nairobi" })}`;
+        }
+
+        function updateKPIs() {
+            const total = activeNodes.length;
+            const blinkBoxCount = activeNodes.filter((n) =>
+                /blinkbox|terminal|countertop|pos/i.test(`${n.hardwareType} ${n.nodeId}`)
+            ).length;
+            const quadCount = activeNodes.filter((n) =>
+                /blinksync|quad|beacon|proximity/i.test(n.channelProfile)
+            ).length;
+
+            const rssiValues = activeNodes.map((n) => n.rssi).filter((v) => typeof v === "number" && !Number.isNaN(v));
+            const avgRssi = rssiValues.length
+                ? `${Math.round(rssiValues.reduce((a, b) => a + b, 0) / rssiValues.length)} dBm`
+                : (total > 0 ? "100% Online" : "--");
+
+            $("kpi-total-active").textContent = total.toLocaleString("en-KE");
+            $("kpi-total-note").textContent = total > 0 ? "Verified online in Firestore" : "No active nodes online";
+            $("kpi-blinkbox").textContent = blinkBoxCount.toLocaleString("en-KE");
+            $("kpi-quad").textContent = quadCount.toLocaleString("en-KE");
+            $("kpi-signal").textContent = avgRssi;
+            $("kpi-signal-note").textContent = rssiValues.length ? `Across ${rssiValues.length} reporting sensors` : "Active merchant endpoints";
+        }
+
+        function renderTable() {
+            const tbody = $("nodes-tbody");
+            const query = ($("node-search")?.value || "").trim().toLowerCase();
+            const filtered = query
+                ? activeNodes.filter((n) =>
+                    `${n.nodeId} ${n.hardwareType} ${n.merchantName} ${n.location} ${n.channelProfile}`
+                        .toLowerCase()
+                        .includes(query)
+                )
+                : activeNodes;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="p-8 text-center text-slate-500">No true active hardware nodes match your current view.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map((n) => {
+                const signalText = n.rssi !== null ? `${esc(n.rssi)} dBm` : esc(formatRelative(n.lastSeen));
+                return `
+                    <tr class="hover:bg-slate-800/30 transition">
+                        <td class="p-4 font-mono text-slate-200">
+                            <div class="flex items-center space-x-2.5">
+                                <i data-lucide="cpu" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                                <div>
+                                    <span class="font-semibold text-white">${esc(n.nodeId)}</span>
+                                    <span class="block text-[10px] text-slate-500">${esc(n.hardwareType)}</span>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="p-4 text-slate-300">
+                            <div>${esc(n.merchantName)}</div>
+                            ${n.location ? `<span class="block text-[10px] font-mono text-slate-500">${esc(n.location)}</span>` : ""}
+                        </td>
+                        <td class="p-4">
+                            <span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2.5 py-0.5 rounded-full font-mono text-[10px]">
+                                ${esc(n.channelProfile)}
+                            </span>
+                        </td>
+                        <td class="p-4 font-mono text-emerald-400">${signalText}</td>
+                        <td class="p-4">
+                            <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full font-mono text-[10px] inline-flex items-center gap-1.5">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                                ${esc(n.status)}
+                            </span>
+                        </td>
+                        <td class="p-4 text-right">
+                            <details class="inline-block text-left">
+                                <summary class="cursor-pointer text-indigo-400 hover:underline list-none">Inspect</summary>
+                                <pre class="mt-2 p-3 rounded-xl bg-slate-950 border border-slate-800 text-[11px] text-slate-300 whitespace-pre-wrap max-w-xs overflow-auto">${esc(JSON.stringify(n.raw, null, 2))}</pre>
+                            </details>
+                        </td>
+                    </tr>
+                `;
+            }).join("");
+
+            if (window.lucide) lucide.createIcons();
+        }
+
+        $("node-search")?.addEventListener("input", renderTable);
+        $("refresh-mesh-btn")?.addEventListener("click", () => {
+            if (auth.currentUser) rebuildActiveNodes();
+        });
+
+        function stopNodeListeners() {
+            unsubscribers.forEach((unsub) => {
+                if (typeof unsub === "function") unsub();
+            });
+            unsubscribers = [];
+            store.hardware_nodes = [];
+            store.nodes = [];
+            store.merchants = [];
+            activeNodes = [];
+            $("content").classList.add("hidden");
+            $("refresh-mesh-btn").classList.add("hidden");
+            $("nodes-tbody").innerHTML = "";
+            $("status").textContent = "Sign in with your admin account to view active hardware nodes.";
+            $("status").className = "text-sm text-slate-400";
+            $("status").classList.remove("hidden");
+            $("stream-status").textContent = "Sign in with your admin account to monitor active hardware nodes";
+            setMeshIndicator("signed-out");
+        }
+
+        function startNodeListeners() {
+            stopNodeListeners();
+            $("status").textContent = "Syncing active hardware nodes from Firestore...";
+            $("status").className = "text-sm text-slate-400";
+            $("status").classList.remove("hidden");
+            $("refresh-mesh-btn").classList.remove("hidden");
+
+            const watchCollection = (colName, required) =>
+                db.collection(colName).onSnapshot((snap) => {
+                    store[colName] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                    rebuildActiveNodes();
+                }, (err) => {
+                    if (!required && err.code === "permission-denied") {
+                        store[colName] = [];
+                        rebuildActiveNodes();
+                        return;
+                    }
+                    console.error(`Error syncing ${colName}:`, err);
+                    setMeshIndicator("error");
+                    $("status").textContent = `Could not load ${colName}: ${err.message}`;
+                    $("status").className = "text-sm text-rose-400 font-medium";
+                    $("status").classList.remove("hidden");
+                });
+
+            unsubscribers = [
+                watchCollection("hardware_nodes", false),
+                watchCollection("nodes", false),
+                watchCollection("merchants", true)
+            ];
+        }
+
+        // ----- Auth Modal & Session -----
+        const loginModal = $("login-modal");
+        const loginError = $("login-modal-error");
+        const authButton = $("auth-button");
+
+        function openModal() {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            loginModal.classList.remove("hidden");
+            loginModal.classList.add("flex");
+            $("login-email").focus();
+        }
+
+        function closeModal() {
+            loginModal.classList.add("hidden");
+            loginModal.classList.remove("flex");
+        }
+
+        $("close-login-modal").onclick = closeModal;
+        loginModal.onclick = (e) => { if (e.target === loginModal) closeModal(); };
+
+        $("email-login-form").onsubmit = async (e) => {
+            e.preventDefault();
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await auth.signInWithEmailAndPassword($("login-email").value.trim(), $("login-password").value);
+                closeModal();
+                $("login-password").value = "";
+            } catch (err) {
+                loginError.textContent = err.message || "Sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        };
+
+        $("google-signin-btn").onclick = async () => {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+                closeModal();
+            } catch (err) {
+                loginError.textContent = err.message || "Google sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        };
+
+        authButton.onclick = () => auth.currentUser ? auth.signOut() : openModal();
+
+        auth.onAuthStateChanged((user) => {
+            if (user) {
+                authButton.textContent = "Sign out";
+                startNodeListeners();
+            } else {
+                authButton.textContent = "Sign in";
+                stopNodeListeners();
+            }
+        });
+
+        document.addEventListener("DOMContentLoaded", () => {
+            if (window.lucide) lucide.createIcons();
+        });
     </script>
 </body>
 </html>
