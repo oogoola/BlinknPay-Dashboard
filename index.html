@@ -81,7 +81,7 @@
                 <span class="text-xl font-bold tracking-wide bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">BlinknPay</span>
             </div>
             <nav class="space-y-1">
-                <a href="#overview" class="flex items-center space-x-3 px-4 py-3 bg-indigo-600/10 text-indigo-400 rounded-xl font-medium border border-indigo-500/25">
+                <a href="#overview" data-view="overview" class="nav-tab flex items-center space-x-3 px-4 py-3 bg-indigo-600/10 text-indigo-400 rounded-xl font-medium border border-indigo-500/25">
                     <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
                     <span>Overview</span>
                 </a>
@@ -105,11 +105,11 @@
                     <i data-lucide="wallet" class="w-5 h-5"></i>
                     <span>Wallet Ledgers</span>
                 </a>
-                <a href="#revenue" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
+                <a href="#revenue" data-view="revenue" class="nav-tab flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
                     <i data-lucide="banknote" class="w-5 h-5"></i>
                     <span>Revenue</span>
                 </a>
-                <a href="#ledger" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
+                <a href="#ledger" data-view="ledger" class="nav-tab flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
                     <i data-lucide="book-open" class="w-5 h-5"></i>
                     <span>Ledger Entries</span>
                 </a>
@@ -151,7 +151,11 @@
                 <p class="text-xs text-slate-400">Real-time telemetry for merchants, wallet liquidity, and proximity nodes</p>
             </div>
             <div class="flex items-center space-x-4">
-                <span class="md:hidden flex space-x-3 text-xs font-semibold text-indigo-600"><a href="#overview">Home</a><a href="#revenue">Revenue</a><a href="#ledger">Ledger</a></span>
+                <span class="md:hidden flex space-x-3 text-xs font-semibold text-indigo-600">
+                    <a href="#overview" data-view="overview" class="nav-tab">Home</a>
+                    <a href="#revenue" data-view="revenue" class="nav-tab">Revenue</a>
+                    <a href="#ledger" data-view="ledger" class="nav-tab">Ledger</a>
+                </span>
                 <button id="auth-button" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold transition" style="color:#fff">Sign in</button>
                 <div class="bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-2">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -322,7 +326,7 @@
             <form id="email-login-form" class="space-y-3">
                 <div>
                     <label for="login-email" class="block text-xs font-semibold text-slate-600 mb-1">Admin Email</label>
-                    <input id="login-email" type="email" required placeholder="you@example.com" class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-500">
+                    <input id="login-email" type="email" required placeholder="erickogola4@gmail.com" class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-indigo-500">
                 </div>
                 <div>
                     <label for="login-password" class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
@@ -343,7 +347,7 @@
     <!-- Firebase Connection & Real-Time Sync Script -->
     <script>
         const firebaseConfig = {
-            apiKey: "AIzaSyBuUTCdsv83R8EgSSLUKTiWhCMpiJuRjto",
+            apiKey: "AIzaSyDZ2KbE7RjpjfVaktZtGktoVVEbTT26PKE",
             authDomain: "blinknpay.firebaseapp.com",
             databaseURL: "https://blinknpay-default-rtdb.europe-west1.firebasedatabase.app",
             projectId: "blinknpay",
@@ -357,6 +361,7 @@
             firebase.initializeApp(firebaseConfig);
         }
         const db = firebase.firestore();
+        const auth = firebase.auth();
 
         let allMerchantsData = [];
         let unsubscribeMerchants = null;
@@ -482,22 +487,67 @@
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            lucide.createIcons();
+            if (window.lucide) lucide.createIcons();
         });
     </script>
 
-    <!-- Revenue, Ledger Entries and admin sign-in -->
+    <!-- Revenue, Ledger Entries, View Switching and Admin Sign-In -->
     <script>
     (() => {
         const money = (n) => `KES ${(Number(n) || 0).toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
-        const set = (id, text) => { document.getElementById(id).textContent = text; };
+        const set = (id, text) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = text;
+        };
+
+        function clearError() {
+            const status = document.getElementById("status");
+            if (status) {
+                status.textContent = "";
+                status.classList.add("hidden");
+            }
+        }
 
         function showError(error) {
             console.error(error);
             const status = document.getElementById("status");
-            status.textContent = `Could not load data: ${error.message}`;
-            status.classList.remove("hidden");
+            if (status) {
+                status.textContent = `Could not load data: ${error.message}`;
+                status.classList.remove("hidden");
+            }
         }
+
+        // ----- View Switching (#overview, #revenue, #ledger) -----
+        const views = {
+            overview: document.getElementById("view-overview"),
+            revenue: document.getElementById("view-revenue"),
+            ledger: document.getElementById("view-ledger")
+        };
+
+        function switchView(viewName) {
+            const target = views[viewName] ? viewName : "overview";
+            Object.entries(views).forEach(([key, el]) => {
+                if (el) el.classList.toggle("hidden", key !== target);
+            });
+            if (target === "ledger") {
+                renderLedger();
+            }
+        }
+
+        document.querySelectorAll(".nav-tab").forEach((link) => {
+            link.addEventListener("click", (e) => {
+                const viewName = link.dataset.view;
+                if (viewName && views[viewName]) {
+                    e.preventDefault();
+                    history.replaceState(null, "", `#${viewName}`);
+                    switchView(viewName);
+                }
+            });
+        });
+
+        window.addEventListener("hashchange", () => {
+            switchView(window.location.hash.replace(/^#/, "") || "overview");
+        });
 
         // ----- Revenue -----
         // Customer share = total minus merchant, so the two always add up
@@ -507,7 +557,7 @@
             return { total, merchant, customer: total - merchant, count: Number(d.feeTransactionCount || 0) };
         };
 
-        const revenueListeners = () => [
+        const startRevenueListeners = () => [
             db.collection("revenue_stats").onSnapshot((snap) => {
                 const docs = {};
                 snap.forEach((doc) => { docs[doc.id] = doc.data(); });
@@ -550,152 +600,186 @@
             return isNaN(d) ? new Date(0) : d;
         };
 
-        function render() {
-            const q = document.getElementById("search").value.toLowerCase();
+        function renderLedger() {
+            const q = (document.getElementById("search")?.value || "").toLowerCase();
             const rows = entries
                 .filter((e) => JSON.stringify(e).toLowerCase().includes(q))
                 .slice(0, MAX_ROWS)
                 .map((e) => {
                     const when = toDate(e);
                     const account = e.merchantId || e.customerId || e.userId || e.walletId || "-";
+                    const rawAmount = e.amount ?? e.feeAmount ?? e.netAmount ?? 0;
+                    const amountText = typeof rawAmount === "number" || !isNaN(Number(rawAmount))
+                        ? money(rawAmount)
+                        : esc(rawAmount);
                     const details = Object.entries(e)
-                        .map(([k, v]) => `${k}: ${v?.toDate ? v.toDate().toLocaleString("en-KE") : typeof v === "object" ? JSON.stringify(v) : v}`)
-                        .join("\n");
+                        .filter(([k]) => k !== "id")
+                        .map(([k, v]) => `${k}: ${v?.toDate ? v.toDate().toLocaleString("en-KE") : typeof v === "object" && v !== null ? JSON.stringify(v) : v}`)
+                        .join(" · ");
                     return `<tr>
-                        <td class="p-4 text-xs">${when.getTime() ? esc(when.toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })) : "-"}</td>
+                        <td class="p-4 text-xs whitespace-nowrap">${when.getTime() ? esc(when.toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })) : "-"}</td>
                         <td class="p-4 font-medium">${esc(e.type || e.entryType || "-")}</td>
                         <td class="p-4 font-mono text-xs">${esc(account)}</td>
-                        <td class="p-4 text-right font-mono font-semibold">${e.amount === undefined ? "-" : money(e.amount)}</td>
-                        <td class="p-4 text-xs"><details><summary class="cursor-pointer text-indigo-600">View</summary>
-                            <pre class="mt-2 whitespace-pre-wrap">${esc(details)}</pre></details></td>
+                        <td class="p-4 text-right font-mono font-semibold">${amountText}</td>
+                        <td class="p-4 text-xs text-slate-600 max-w-md truncate" title="${esc(details)}">${esc(details)}</td>
                     </tr>`;
                 });
+
             document.getElementById("ledger-body").innerHTML =
                 rows.join("") || `<tr><td colspan="5" class="p-8 text-center text-slate-400">No ledger entries found.</td></tr>`;
         }
 
-        document.getElementById("search").addEventListener("input", render);
+        const startLedgerListeners = () => {
+            entries = [];
+            const mergeDocs = (sourceName, snap) => {
+                const others = entries.filter((item) => item._source !== sourceName);
+                const incoming = [];
+                snap.forEach((doc) => {
+                    incoming.push({ id: doc.id, _source: sourceName, ...doc.data() });
+                });
+                entries = [...others, ...incoming].sort((a, b) => toDate(b) - toDate(a));
+                renderLedger();
+            };
 
-        const ledgerListeners = () => [
-            db.collection("ledger_entries").onSnapshot((snap) => {
-                entries = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() })).sort((a, b) => toDate(b) - toDate(a));
-                render();
-            }, showError),
-        ];
+            return [
+                db.collection("ledger_entries").limit(MAX_ROWS).onSnapshot(
+                    (snap) => mergeDocs("ledger_entries", snap),
+                    (err) => {
+                        console.warn("ledger_entries listener:", err.message);
+                    }
+                ),
+                db.collection("transactions").limit(MAX_ROWS).onSnapshot(
+                    (snap) => mergeDocs("transactions", snap),
+                    (err) => {
+                        console.warn("transactions listener:", err.message);
+                    }
+                ),
+            ];
+        };
 
-        // ----- Views and admin sign-in -----
-        const auth = firebase.auth();
-        const button = document.getElementById("auth-button");
-        const status = document.getElementById("status");
+        const ledgerSearch = document.getElementById("search");
+        if (ledgerSearch) {
+            ledgerSearch.addEventListener("input", renderLedger);
+        }
+
+        // ----- Auth & Session Lifecycle -----
+        let activeListeners = [];
+
+        function stopProtectedListeners() {
+            activeListeners.forEach((unsub) => {
+                if (typeof unsub === "function") unsub();
+            });
+            activeListeners = [];
+            if (typeof window.stopMerchantListener === "function") {
+                window.stopMerchantListener();
+            }
+            entries = [];
+            set("total", "--");
+            set("customer", "--");
+            set("merchant", "--");
+            set("today", "--");
+            set("wallet", "--");
+            document.getElementById("daily-body").innerHTML = "";
+            document.getElementById("ledger-body").innerHTML = `<tr><td colspan="5" class="p-8 text-center text-slate-400">Sign in with your admin account to view ledger entries.</td></tr>`;
+        }
+
+        function startProtectedListeners() {
+            stopProtectedListeners();
+            clearError();
+            if (typeof window.startMerchantListener === "function") {
+                window.startMerchantListener();
+            }
+            activeListeners = [
+                ...startRevenueListeners(),
+                ...startLedgerListeners()
+            ];
+        }
+
         const loginModal = document.getElementById("login-modal");
-        const closeLoginModal = document.getElementById("close-login-modal");
+        const loginError = document.getElementById("login-modal-error");
+        const authButton = document.getElementById("auth-button");
         const emailLoginForm = document.getElementById("email-login-form");
-        const loginModalError = document.getElementById("login-modal-error");
         const googleSigninBtn = document.getElementById("google-signin-btn");
-        const sessionLabel = document.getElementById("admin-session-label");
+        const closeLoginModalBtn = document.getElementById("close-login-modal");
 
-        const titles = { overview: "Platform Command Center", revenue: "Platform Revenue", ledger: "Ledger Entries" };
-        const links = [...document.querySelectorAll('aside nav a[href^="#"]')];
-        const active = links[0]?.className || "flex items-center space-x-3 px-4 py-3 bg-indigo-600/10 text-indigo-400 rounded-xl font-medium border border-indigo-500/25";
-        const idle = links[1]?.className || "flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium";
-        let stop = [];
-
-        function openModal() {
-            loginModalError.classList.add("hidden");
-            loginModalError.textContent = "";
-            loginModal.classList.remove("hidden");
-            loginModal.classList.add("flex");
-            document.getElementById("login-email").focus();
+        function openLoginModal() {
+            if (loginError) {
+                loginError.textContent = "";
+                loginError.classList.add("hidden");
+            }
+            loginModal?.classList.remove("hidden");
+            loginModal?.classList.add("flex");
+            document.getElementById("login-email")?.focus();
         }
 
-        function closeModal() {
-            loginModal.classList.add("hidden");
-            loginModal.classList.remove("flex");
+        function closeLoginModal() {
+            loginModal?.classList.add("hidden");
+            loginModal?.classList.remove("flex");
         }
 
-        closeLoginModal.addEventListener("click", closeModal);
-        loginModal.addEventListener("click", (e) => {
-            if (e.target === loginModal) closeModal();
+        closeLoginModalBtn?.addEventListener("click", closeLoginModal);
+        loginModal?.addEventListener("click", (e) => {
+            if (e.target === loginModal) closeLoginModal();
         });
 
-        emailLoginForm.addEventListener("submit", async (e) => {
+        authButton?.addEventListener("click", async () => {
+            if (auth.currentUser) {
+                await auth.signOut();
+            } else {
+                openLoginModal();
+            }
+        });
+
+        emailLoginForm?.addEventListener("submit", async (e) => {
             e.preventDefault();
-            loginModalError.classList.add("hidden");
             const email = document.getElementById("login-email").value.trim();
             const password = document.getElementById("login-password").value;
+            if (loginError) {
+                loginError.textContent = "";
+                loginError.classList.add("hidden");
+            }
             try {
                 await auth.signInWithEmailAndPassword(email, password);
-                closeModal();
-                emailLoginForm.reset();
+                closeLoginModal();
+                document.getElementById("login-password").value = "";
             } catch (err) {
-                loginModalError.textContent = err.message;
-                loginModalError.classList.remove("hidden");
+                if (loginError) {
+                    loginError.textContent = err.message || "Sign-in failed.";
+                    loginError.classList.remove("hidden");
+                }
             }
         });
 
-        googleSigninBtn.addEventListener("click", async () => {
-            loginModalError.classList.add("hidden");
+        googleSigninBtn?.addEventListener("click", async () => {
+            if (loginError) {
+                loginError.textContent = "";
+                loginError.classList.add("hidden");
+            }
             try {
-                await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
-                closeModal();
+                const provider = new firebase.auth.GoogleAuthProvider();
+                await auth.signInWithPopup(provider);
+                closeLoginModal();
             } catch (err) {
-                loginModalError.textContent = err.message;
-                loginModalError.classList.remove("hidden");
-            }
-        });
-
-        function showView() {
-            const hashName = location.hash.slice(1);
-            const name = titles[hashName] ? hashName : "overview";
-            const locked = name !== "overview" && !auth.currentUser;
-            for (const view of Object.keys(titles)) {
-                document.getElementById(`view-${view}`).classList.toggle("hidden", view !== name || locked);
-            }
-            document.getElementById("page-title").textContent = titles[name];
-            links.forEach((a) => { a.className = a.getAttribute("href") === `#${name}` ? active : idle; });
-            status.textContent = "Sign in with your admin account to view this page.";
-            status.classList.toggle("hidden", !locked);
-            if (window.lucide && typeof window.lucide.createIcons === "function") {
-                window.lucide.createIcons();
-            }
-        }
-
-        window.addEventListener("hashchange", showView);
-
-        button.addEventListener("click", () => {
-            if (auth.currentUser) {
-                auth.signOut().catch(showError);
-            } else {
-                openModal();
+                if (loginError) {
+                    loginError.textContent = err.message || "Google sign-in failed.";
+                    loginError.classList.remove("hidden");
+                }
             }
         });
 
         auth.onAuthStateChanged((user) => {
-            stop.forEach((unsubscribe) => unsubscribe());
-            stop = [];
-
             if (user) {
-                status.classList.add("hidden");
-                button.textContent = "Sign out";
-                sessionLabel.textContent = user.email || "Admin Portal";
-                window.startMerchantListener();
-                stop = [...revenueListeners(), ...ledgerListeners()];
+                if (authButton) authButton.textContent = "Sign out";
+                set("admin-session-label", user.email || "Admin Portal");
+                startProtectedListeners();
             } else {
-                button.textContent = "Sign in";
-                sessionLabel.textContent = "Admin Portal";
-                window.stopMerchantListener();
-                set("total", "--");
-                set("customer", "--");
-                set("merchant", "--");
-                set("today", "--");
-                set("wallet", "--");
-                document.getElementById("daily-body").innerHTML = "";
-                entries = [];
-                render();
+                if (authButton) authButton.textContent = "Sign in";
+                set("admin-session-label", "Admin Portal");
+                stopProtectedListeners();
             }
-
-            showView();
         });
+
+        switchView(window.location.hash.replace(/^#/, "") || "overview");
     })();
     </script>
 </body>
