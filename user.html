@@ -97,6 +97,14 @@
                     <i data-lucide="wallet" class="w-5 h-5"></i>
                     <span>Wallet Ledgers</span>
                 </a>
+                <a href="revenue.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
+                    <i data-lucide="banknote" class="w-5 h-5"></i>
+                    <span>Revenue</span>
+                </a>
+                <a href="ledger.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
+                    <i data-lucide="book-open" class="w-5 h-5"></i>
+                    <span>Ledger Entries</span>
+                </a>
                 <a href="analytics.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
                     <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
                     <span>Analytics</span>
@@ -119,7 +127,7 @@
             <div class="flex items-center space-x-3">
                 <div class="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center text-sm font-semibold text-slate-200">EM</div>
                 <div>
-                    <p class="text-sm font-medium text-slate-200">Admin Portal</p>
+                    <p id="admin-session-label" class="text-sm font-medium text-slate-200">Admin Portal</p>
                     <p class="text-xs text-slate-500">Node Cluster Active</p>
                 </div>
             </div>
@@ -134,14 +142,16 @@
                 <h1 class="text-lg sm:text-xl font-bold text-slate-900">Registered Customers</h1>
                 <p class="text-xs text-slate-500">Live records synced directly from Android app sign-ups (`users/{uid}`)</p>
             </div>
-            <div id="user-count" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded-full text-xs font-semibold">
-                Loading users...
+            <div class="flex items-center space-x-3">
+                <button id="auth-button" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">Sign in</button>
+                <div id="user-count" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded-full text-xs font-semibold">
+                    Awaiting sign-in
+                </div>
             </div>
         </header>
 
         <!-- Dashboard Body -->
         <div class="p-4 sm:p-8 space-y-6">
-            <!-- Main Table Container with Horizontal Scrolling for Mobile -->
             <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse">
@@ -156,7 +166,7 @@
                         </thead>
                         <tbody id="user-table-body" class="divide-y divide-slate-100 text-sm">
                             <tr>
-                                <td colspan="5" class="p-8 text-center text-slate-400">Connecting to Firebase Firestore...</td>
+                                <td colspan="5" class="p-8 text-center text-slate-400">Sign in with your admin account to sync registered users.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -165,90 +175,244 @@
         </div>
     </main>
 
+    <!-- Admin Login Modal -->
+    <div id="login-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-slate-900">BlinknPay Admin Sign In</h2>
+                <button id="close-login-modal" type="button" class="text-slate-400 hover:text-slate-700 text-sm font-semibold">✕</button>
+            </div>
+            <p id="login-modal-error" class="text-xs text-rose-600 font-medium hidden"></p>
+            <form id="email-login-form" class="space-y-3">
+                <div>
+                    <label for="login-email" class="block text-xs font-semibold text-slate-600 mb-1">Admin Email</label>
+                    <input id="login-email" type="email" required placeholder="erickogola4@gmail.com" class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label for="login-password" class="block text-xs font-semibold text-slate-600 mb-1">Password</label>
+                    <input id="login-password" type="password" required placeholder="••••••••" class="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:border-indigo-500">
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                    Sign in with Email
+                </button>
+            </form>
+            <div class="pt-2 border-t border-slate-200">
+                <button id="google-signin-btn" type="button" class="w-full py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition">
+                    Continue with Google
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Firebase SDKs (Modular v10+) -->
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getFirestore, collection, query, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-        import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-analytics.js";
+        import {
+            getAuth,
+            onAuthStateChanged,
+            signInWithEmailAndPassword,
+            GoogleAuthProvider,
+            signInWithPopup,
+            signOut
+        } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
         const firebaseConfig = {
-            apiKey: "AIzaSyBuUTCdsv83R8EgSSLUKtiWhCMpiJuRjto",
+            apiKey: "AIzaSyDZ2KbE7RjpjfVaktZtGktoVVEbTT26PKE",
             authDomain: "blinknpay.firebaseapp.com",
             databaseURL: "https://blinknpay-default-rtdb.europe-west1.firebasedatabase.app",
             projectId: "blinknpay",
-            storageBucket: "blinknpay.firebasestorage.app",
+            storageBucket: "blinknpay.appspot.com",
             messagingSenderId: "358623370620",
             appId: "1:358623370620:web:9951ca49e4fdbcc66318f9",
             measurementId: "G-8GGMZB1T04"
         };
 
-        const app = initializeApp(firebaseConfig);
-        const analytics = getAnalytics(app);
+        const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
         const db = getFirestore(app);
+        const auth = getAuth(app);
 
-        const tableBody = document.getElementById('user-table-body');
-        const userCountBadge = document.getElementById('user-count');
+        const tableBody = document.getElementById("user-table-body");
+        const userCountBadge = document.getElementById("user-count");
+        const authButton = document.getElementById("auth-button");
+        const loginModal = document.getElementById("login-modal");
+        const loginError = document.getElementById("login-modal-error");
+        const sessionLabel = document.getElementById("admin-session-label");
 
-        const q = query(collection(db, "users"), orderBy("createdAt", "desc"));
+        const esc = (v) => String(v ?? "").replace(/[&<>"']/g,
+            (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-        onSnapshot(q, (snapshot) => {
-            tableBody.innerHTML = "";
-            userCountBadge.innerText = `${snapshot.size} Registered Users`;
+        function toDate(val) {
+            if (!val) return null;
+            if (typeof val.toDate === "function") return val.toDate();
+            if (val.seconds !== undefined) return new Date(val.seconds * 1000);
+            const d = new Date(val);
+            return Number.isNaN(d.getTime()) ? null : d;
+        }
 
-            if (snapshot.empty) {
-                tableBody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-slate-400">No registered customers found.</td></tr>`;
-                return;
+        function formatDate(val) {
+            const d = toDate(val);
+            return d ? d.toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) : "N/A";
+        }
+
+        function safeUrl(url) {
+            try {
+                const parsed = new URL(String(url));
+                return (parsed.protocol === "https:" || parsed.protocol === "http:") ? parsed.href : "";
+            } catch {
+                return "";
             }
+        }
 
-            let rank = 1;
-            snapshot.forEach((doc) => {
-                const user = doc.data();
-                
-                const regDate = user.createdAt ? new Date(user.createdAt.seconds * 1000).toLocaleString() : "N/A";
-                const emailDisplay = user.email || "Not Provided";
-                const statusBadge = user.isActive ? '<span class="text-emerald-600 font-semibold">Active</span>' : '<span class="text-rose-600 font-semibold">Inactive</span>';
+        let unsubscribeUsers = null;
 
-                // Main summary table row
-                const row = document.createElement('tr');
-                row.className = "hover:bg-slate-50 cursor-pointer transition";
-                row.innerHTML = `
-                    <td class="p-4 whitespace-nowrap text-sm font-medium text-slate-500">${rank++}</td>
-                    <td class="p-4 whitespace-nowrap text-sm font-bold text-slate-900">${user.fullName || 'N/A'}</td>
-                    <td class="p-4 whitespace-nowrap text-sm text-slate-600 font-mono">${user.phone || 'N/A'}</td>
-                    <td class="p-4 whitespace-nowrap text-sm text-indigo-600 font-mono font-semibold">#${user.userNumber || 'N/A'}</td>
-                    <td class="p-4 whitespace-nowrap text-sm text-slate-500">${regDate}</td>
-                `;
+        function stopUsersListener() {
+            if (typeof unsubscribeUsers === "function") {
+                unsubscribeUsers();
+                unsubscribeUsers = null;
+            }
+            userCountBadge.textContent = "Awaiting sign-in";
+            tableBody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-slate-400">Sign in with your admin account to sync registered users.</td></tr>`;
+        }
 
-                // Expandable details hidden row
-                const detailRow = document.createElement('tr');
-                detailRow.className = "hidden bg-slate-50 border-t border-b border-slate-200";
-                detailRow.innerHTML = `
-                    <td colspan="5" class="p-4 sm:p-6">
-                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono text-slate-700 detail-drawer-bg p-4 rounded-xl shadow-sm">
-                            <div><strong class="text-slate-400 block uppercase mb-1">Firebase UID</strong> <span class="text-slate-900">${user.uid || 'N/A'}</span></div>
-                            <div><strong class="text-slate-400 block uppercase mb-1">Email Address</strong> <span class="text-slate-900">${emailDisplay}</span></div>
-                            <div><strong class="text-slate-400 block uppercase mb-1">Account Status</strong> ${statusBadge}</div>
-                            <div><strong class="text-slate-400 block uppercase mb-1">PIN Hash</strong> <span class="text-slate-600">${user.pinHash || 'N/A'}</span></div>
-                            <div><strong class="text-slate-400 block uppercase mb-1">Last Login</strong> <span class="text-slate-900">${user.lastLoginAt ? new Date(user.lastLoginAt.seconds * 1000).toLocaleString() : 'N/A'}</span></div>
-                            <div><strong class="text-slate-400 block uppercase mb-1">Profile Image</strong> ${user.profileImageUrl ? '<a href="'+user.profileImageUrl+'" target="_blank" class="text-indigo-600 underline">View Asset</a>' : 'None'}</div>
-                        </div>
-                    </td>
-                `;
+        function startUsersListener() {
+            stopUsersListener();
+            userCountBadge.textContent = "Loading users...";
+            tableBody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-slate-400">Connecting to Firebase Firestore...</td></tr>`;
 
-                row.addEventListener('click', () => {
-                    detailRow.classList.toggle('hidden');
+            const q = query(collection(db, "users"), orderBy("createdAt", "desc"));
+
+            unsubscribeUsers = onSnapshot(q, (snapshot) => {
+                tableBody.innerHTML = "";
+                userCountBadge.textContent = `${snapshot.size} Registered Users`;
+
+                if (snapshot.empty) {
+                    tableBody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-slate-400">No registered customers found.</td></tr>`;
+                    return;
+                }
+
+                let rank = 1;
+                snapshot.forEach((docSnap) => {
+                    const user = docSnap.data() || {};
+                    const regDate = formatDate(user.createdAt);
+                    const lastLogin = formatDate(user.lastLoginAt);
+                    const emailDisplay = user.email || "Not Provided";
+                    const phoneDisplay = user.phone || user.phoneNumber || "N/A";
+                    const statusBadge = user.isActive
+                        ? '<span class="text-emerald-600 font-semibold">Active</span>'
+                        : '<span class="text-rose-600 font-semibold">Inactive</span>';
+                    const profileUrl = safeUrl(user.profileImageUrl);
+                    const profileHtml = profileUrl
+                        ? `<a href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer" class="text-indigo-600 underline">View Asset</a>`
+                        : "None";
+
+                    const row = document.createElement("tr");
+                    row.className = "hover:bg-slate-50 cursor-pointer transition";
+                    row.innerHTML = `
+                        <td class="p-4 whitespace-nowrap text-sm font-medium text-slate-500">${rank++}</td>
+                        <td class="p-4 whitespace-nowrap text-sm font-bold text-slate-900">${esc(user.fullName || user.name || "N/A")}</td>
+                        <td class="p-4 whitespace-nowrap text-sm text-slate-600 font-mono">${esc(phoneDisplay)}</td>
+                        <td class="p-4 whitespace-nowrap text-sm text-indigo-600 font-mono font-semibold">#${esc(user.userNumber || "N/A")}</td>
+                        <td class="p-4 whitespace-nowrap text-sm text-slate-500">${esc(regDate)}</td>
+                    `;
+
+                    const detailRow = document.createElement("tr");
+                    detailRow.className = "hidden bg-slate-50 border-t border-b border-slate-200";
+                    detailRow.innerHTML = `
+                        <td colspan="5" class="p-4 sm:p-6">
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono text-slate-700 detail-drawer-bg p-4 rounded-xl shadow-sm">
+                                <div><strong class="text-slate-400 block uppercase mb-1">Firebase UID</strong> <span class="text-slate-900">${esc(user.uid || docSnap.id)}</span></div>
+                                <div><strong class="text-slate-400 block uppercase mb-1">Email Address</strong> <span class="text-slate-900">${esc(emailDisplay)}</span></div>
+                                <div><strong class="text-slate-400 block uppercase mb-1">Account Status</strong> ${statusBadge}</div>
+                                <div><strong class="text-slate-400 block uppercase mb-1">PIN Hash</strong> <span class="text-slate-600">${esc(user.pinHash || "N/A")}</span></div>
+                                <div><strong class="text-slate-400 block uppercase mb-1">Last Login</strong> <span class="text-slate-900">${esc(lastLogin)}</span></div>
+                                <div><strong class="text-slate-400 block uppercase mb-1">Profile Image</strong> ${profileHtml}</div>
+                            </div>
+                        </td>
+                    `;
+
+                    row.addEventListener("click", () => {
+                        detailRow.classList.toggle("hidden");
+                    });
+
+                    tableBody.appendChild(row);
+                    tableBody.appendChild(detailRow);
                 });
-
-                tableBody.appendChild(row);
-                tableBody.appendChild(detailRow);
+            }, (error) => {
+                console.error("Error fetching users:", error);
+                userCountBadge.textContent = "Sync Error";
+                tableBody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-rose-600">Failed to load user data: ${esc(error.message)}</td></tr>`;
             });
-        }, (error) => {
-            console.error("Error fetching users: ", error);
-            tableBody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-rose-600">Failed to load user data. Check Firestore security rules.</td></tr>`;
+        }
+
+        function openModal() {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            loginModal.classList.remove("hidden");
+            loginModal.classList.add("flex");
+            document.getElementById("login-email").focus();
+        }
+
+        function closeModal() {
+            loginModal.classList.add("hidden");
+            loginModal.classList.remove("flex");
+        }
+
+        document.getElementById("close-login-modal").addEventListener("click", closeModal);
+        loginModal.addEventListener("click", (e) => {
+            if (e.target === loginModal) closeModal();
         });
 
-        window.addEventListener('DOMContentLoaded', () => {
-            lucide.createIcons();
+        authButton.addEventListener("click", async () => {
+            if (auth.currentUser) {
+                await signOut(auth);
+            } else {
+                openModal();
+            }
+        });
+
+        document.getElementById("email-login-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const email = document.getElementById("login-email").value.trim();
+            const password = document.getElementById("login-password").value;
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+                closeModal();
+                document.getElementById("login-password").value = "";
+            } catch (err) {
+                loginError.textContent = err.message || "Sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        });
+
+        document.getElementById("google-signin-btn").addEventListener("click", async () => {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await signInWithPopup(auth, new GoogleAuthProvider());
+                closeModal();
+            } catch (err) {
+                loginError.textContent = err.message || "Google sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        });
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                authButton.textContent = "Sign out";
+                if (sessionLabel) sessionLabel.textContent = user.email || "Admin Portal";
+                startUsersListener();
+            } else {
+                authButton.textContent = "Sign in";
+                if (sessionLabel) sessionLabel.textContent = "Admin Portal";
+                stopUsersListener();
+            }
+        });
+
+        window.addEventListener("DOMContentLoaded", () => {
+            if (window.lucide) lucide.createIcons();
         });
     </script>
 </body>
