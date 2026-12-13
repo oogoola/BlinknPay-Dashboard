@@ -8,6 +8,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex">
     <aside class="w-64 bg-slate-900 border-r border-slate-800 p-6 hidden md:block sticky top-0 h-screen overflow-y-auto">
@@ -28,15 +29,18 @@
         <header class="border-b border-slate-800 px-8 py-5 flex items-center justify-between gap-4">
             <div>
                 <h1 class="text-xl font-bold">Platform Revenue</h1>
-                <p id="stream-status" class="text-xs text-slate-400">Connecting to Firestore...</p>
+                <p id="stream-status" class="text-xs text-slate-400">Awaiting admin sign-in...</p>
             </div>
-            <span class="md:hidden flex items-center gap-3 text-xs font-semibold text-indigo-400">
-                <a href="index.html" class="hover:underline">Home</a>
-                <a href="analytics.html" class="hover:underline">Analytics</a>
-            </span>
+            <div class="flex items-center gap-3">
+                <button id="auth-button" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">Sign in</button>
+                <span class="md:hidden flex items-center gap-3 text-xs font-semibold text-indigo-400">
+                    <a href="index.html" class="hover:underline">Home</a>
+                    <a href="analytics.html" class="hover:underline">Analytics</a>
+                </span>
+            </div>
         </header>
         <div class="p-8 space-y-8">
-            <p id="status" class="text-sm text-slate-400">Loading revenue data...</p>
+            <p id="status" class="text-sm text-slate-400">Sign in with your admin account to load revenue data.</p>
             <div id="content" class="space-y-8 hidden">
                 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
                     <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl">
@@ -73,25 +77,56 @@
         </div>
     </main>
 
+    <!-- Admin Login Modal -->
+    <div id="login-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-white">BlinknPay Admin Sign In</h2>
+                <button id="close-login-modal" type="button" class="text-slate-400 hover:text-white text-sm font-semibold">✕</button>
+            </div>
+            <p id="login-modal-error" class="text-xs text-rose-400 font-medium hidden"></p>
+            <form id="email-login-form" class="space-y-3">
+                <div>
+                    <label for="login-email" class="block text-xs font-semibold text-slate-400 mb-1">Admin Email</label>
+                    <input id="login-email" type="email" required placeholder="erickogola4@gmail.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label for="login-password" class="block text-xs font-semibold text-slate-400 mb-1">Password</label>
+                    <input id="login-password" type="password" required placeholder="••••••••" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                    Sign in with Email
+                </button>
+            </form>
+        </div>
+    </div>
+
     <script>
         if (!firebase.apps.length) {
             firebase.initializeApp({
-                apiKey: "AIzaSyBuUTCdsv83R8EgSSLUKTiWhCMpiJuRjto",
+                apiKey: "AIzaSyDZ2KbE7RjpjfVaktZtGktoVVEbTT26PKE",
                 authDomain: "blinknpay.firebaseapp.com",
+                databaseURL: "https://blinknpay-default-rtdb.europe-west1.firebasedatabase.app",
                 projectId: "blinknpay",
-                appId: "1:358623370620:web:9951ca49e4fdbcc66318f9"
+                storageBucket: "blinknpay.appspot.com",
+                messagingSenderId: "358623370620",
+                appId: "1:358623370620:web:9951ca49e4fdbcc66318f9",
+                measurementId: "G-8GGMZB1T04"
             });
         }
         const db = firebase.firestore();
+        const auth = firebase.auth();
         const $ = (id) => document.getElementById(id);
         const money = (n) => "KES " + (Number(n) || 0).toLocaleString("en-KE", { maximumFractionDigits: 2 });
         const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 
-        const errors = [];
+        let errors = [];
+        let unsubscribers = [];
 
         function refreshStatus() {
             if (errors.length) {
                 $("status").textContent = errors.join(" | ");
+                $("status").className = "text-sm text-rose-400 font-medium";
                 $("status").classList.remove("hidden");
             }
         }
@@ -119,38 +154,124 @@
             return { total, merchant, customer: total - merchant };
         };
 
-        db.collection("revenue_stats").onSnapshot((snap) => {
-            const docs = {};
-            snap.forEach((doc) => { docs[doc.id] = doc.data(); });
+        function stopRevenueListeners() {
+            unsubscribers.forEach((unsub) => {
+                if (typeof unsub === "function") unsub();
+            });
+            unsubscribers = [];
+            errors = [];
+            $("content").classList.add("hidden");
+            $("rows").innerHTML = "";
+            $("total").textContent = "KES 0";
+            $("customer").textContent = "KES 0";
+            $("merchant").textContent = "KES 0";
+            $("wallet").textContent = "KES 0";
+            $("status").textContent = "Sign in with your admin account to load revenue data.";
+            $("status").className = "text-sm text-slate-400";
+            $("status").classList.remove("hidden");
+            $("stream-status").textContent = "Awaiting admin sign-in...";
+        }
 
-            const all = split(docs.blinknpay_total);
-            $("total").textContent = money(all.total);
-            $("customer").textContent = money(all.customer);
-            $("merchant").textContent = money(all.merchant);
+        function startRevenueListeners() {
+            stopRevenueListeners();
+            $("status").textContent = "Loading revenue data...";
+            $("status").className = "text-sm text-slate-400";
+            $("status").classList.remove("hidden");
+            $("stream-status").textContent = "Connecting to Firestore...";
 
-            const dailyRows = Object.keys(docs)
-                .filter((id) => id.startsWith("daily_"))
-                .sort().reverse()
-                .map((id) => {
-                    const d = split(docs[id]);
-                    return `<tr>
-                        <td class="p-4 font-mono text-xs">${esc(id.slice(6))}</td>
-                        <td class="p-4 font-mono">${money(d.customer)}</td>
-                        <td class="p-4 font-mono">${money(d.merchant)}</td>
-                        <td class="p-4 font-mono font-semibold text-emerald-400">${money(d.total)}</td>
-                    </tr>`;
-                }).join("");
+            const unsubStats = db.collection("revenue_stats").onSnapshot((snap) => {
+                const docs = {};
+                snap.forEach((doc) => { docs[doc.id] = doc.data(); });
 
-            $("rows").innerHTML = dailyRows || `<tr><td colspan="4" class="p-8 text-center text-slate-400">No daily revenue records yet.</td></tr>`;
-            revealContent();
-        }, (err) => showError("revenue_stats", err));
+                const all = split(docs.blinknpay_total);
+                $("total").textContent = money(all.total);
+                $("customer").textContent = money(all.customer);
+                $("merchant").textContent = money(all.merchant);
 
-        db.collection("wallets").doc("blinknpay_revenue").onSnapshot((doc) => {
-            $("wallet").textContent = money(doc.data()?.balance);
-            revealContent();
-        }, (err) => showError("wallets/blinknpay_revenue", err));
+                const dailyRows = Object.keys(docs)
+                    .filter((id) => id.startsWith("daily_"))
+                    .sort().reverse()
+                    .map((id) => {
+                        const d = split(docs[id]);
+                        return `<tr>
+                            <td class="p-4 font-mono text-xs">${esc(id.slice(6))}</td>
+                            <td class="p-4 font-mono">${money(d.customer)}</td>
+                            <td class="p-4 font-mono">${money(d.merchant)}</td>
+                            <td class="p-4 font-mono font-semibold text-emerald-400">${money(d.total)}</td>
+                        </tr>`;
+                    }).join("");
 
-        lucide.createIcons();
+                $("rows").innerHTML = dailyRows || `<tr><td colspan="4" class="p-8 text-center text-slate-400">No daily revenue records yet.</td></tr>`;
+                revealContent();
+            }, (err) => showError("revenue_stats", err));
+
+            const unsubWallet = db.collection("wallets").doc("blinknpay_revenue").onSnapshot((doc) => {
+                $("wallet").textContent = money(doc.data()?.balance);
+                revealContent();
+            }, (err) => showError("wallets/blinknpay_revenue", err));
+
+            unsubscribers = [unsubStats, unsubWallet];
+        }
+
+        const loginModal = $("login-modal");
+        const loginError = $("login-modal-error");
+        const authButton = $("auth-button");
+
+        function openModal() {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            loginModal.classList.remove("hidden");
+            loginModal.classList.add("flex");
+            $("login-email").focus();
+        }
+
+        function closeModal() {
+            loginModal.classList.add("hidden");
+            loginModal.classList.remove("flex");
+        }
+
+        $("close-login-modal").addEventListener("click", closeModal);
+        loginModal.addEventListener("click", (e) => {
+            if (e.target === loginModal) closeModal();
+        });
+
+        authButton.addEventListener("click", async () => {
+            if (auth.currentUser) {
+                await auth.signOut();
+            } else {
+                openModal();
+            }
+        });
+
+        $("email-login-form").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const email = $("login-email").value.trim();
+            const password = $("login-password").value;
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await auth.signInWithEmailAndPassword(email, password);
+                closeModal();
+                $("login-password").value = "";
+            } catch (err) {
+                loginError.textContent = err.message || "Sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        });
+
+        auth.onAuthStateChanged((user) => {
+            if (user) {
+                authButton.textContent = "Sign out";
+                startRevenueListeners();
+            } else {
+                authButton.textContent = "Sign in";
+                stopRevenueListeners();
+            }
+        });
+
+        document.addEventListener("DOMContentLoaded", () => {
+            if (window.lucide) lucide.createIcons();
+        });
     </script>
 </body>
 </html>
