@@ -8,50 +8,25 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Firebase App, Firestore & Auth SDKs (Compat) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans min-h-screen flex">
 
     <!-- Sidebar Navigation -->
-    <aside class="w-64 bg-slate-900 border-r border-slate-800 flex flex-col justify-between hidden md:flex sticky top-0 h-screen">
+    <aside class="w-64 bg-slate-900 border-r border-slate-800 flex flex-col justify-between hidden md:flex sticky top-0 h-screen overflow-y-auto shrink-0">
         <div class="p-6">
             <div class="flex items-center space-x-3 mb-8">
                 <div class="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center font-bold text-lg text-white">BP</div>
                 <span class="text-xl font-bold tracking-wide bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">BlinknPay</span>
             </div>
-            <nav class="space-y-1">
-                <a href="index.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
-                    <span>Overview</span>
-                </a>
-                <a href="merchant.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="store" class="w-5 h-5"></i>
-                    <span>Merchants</span>
-                </a>
-                <a href="customer.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="users" class="w-5 h-5"></i>
-                    <span>Customers</span>
-                </a>
-                <a href="rpids.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="radio" class="w-5 h-5"></i>
-                    <span>Quad-Channel RPIDs</span>
-                </a>
-                <a href="wallets.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="wallet" class="w-5 h-5"></i>
-                    <span>Wallet Ledgers</span>
-                </a>
-                <a href="analytics.html" class="flex items-center space-x-3 px-4 py-3 text-slate-400 hover:bg-slate-800 hover:text-slate-200 rounded-xl transition text-sm font-medium">
-                    <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
-                    <span>Analytics</span>
-                </a>
-                <a href="disputes.html" class="flex items-center space-x-3 px-4 py-3 bg-indigo-600/10 text-indigo-400 rounded-xl font-medium border border-indigo-500/20 text-sm">
-                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
-                    <span>Disputes</span>
-                </a>
-            </nav>
+            <nav id="nav" class="space-y-1"></nav>
         </div>
         <div class="p-6 border-t border-slate-800 text-xs text-slate-500 flex items-center justify-between">
-            <span>Dispute Engine Live</span>
-            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="sidebar-dispute-label">Awaiting Sign-In</span>
+            <span id="sidebar-dispute-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
         </div>
     </aside>
 
@@ -61,202 +36,571 @@
         <header class="h-20 bg-slate-900/50 backdrop-blur border-b border-slate-800 px-8 flex items-center justify-between sticky top-0 z-10">
             <div>
                 <h1 class="text-xl font-bold">Dispute Resolution & Transaction Inquiries</h1>
-                <p class="text-xs text-slate-400">Review, investigate, and resolve proximity payment exceptions and flag reports</p>
+                <p id="stream-status" class="text-xs text-slate-400">Sign in with your admin account to review live dispute tickets</p>
             </div>
             <div class="flex items-center space-x-3">
-                <button class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition flex items-center space-x-2 shadow-lg shadow-indigo-600/20">
+                <button id="new-dispute-btn" type="button" class="hidden bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition flex items-center space-x-2 shadow-lg shadow-indigo-600/20">
                     <i data-lucide="plus" class="w-4 h-4"></i>
                     <span>New Dispute Ticket</span>
+                </button>
+                <button id="auth-button" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-semibold px-4 py-2 rounded-xl transition">
+                    Sign in
                 </button>
             </div>
         </header>
 
         <!-- Scrollable Content Body -->
         <div class="p-8 space-y-8 max-w-7xl w-full mx-auto pb-16">
-            
-            <!-- Metrics Grid -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
-                    <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Active Disputes</p>
-                    <h3 class="text-3xl font-bold mt-2 text-amber-400">14</h3>
-                    <span class="text-xs text-slate-500 mt-2 inline-block">Requires administrative action</span>
-                </div>
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
-                    <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Pending Investigation</p>
-                    <h3 class="text-3xl font-bold mt-2 text-cyan-400">5</h3>
-                    <span class="text-xs text-cyan-400 mt-2 inline-block">Awaiting merchant RPID log check</span>
-                </div>
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
-                    <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Resolved This Month</p>
-                    <h3 class="text-3xl font-bold mt-2 text-emerald-400">89</h3>
-                    <span class="text-xs text-emerald-400 mt-2 inline-block">↑ 98.2% resolution rate</span>
-                </div>
-                <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
-                    <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Avg Resolution Time</p>
-                    <h3 class="text-3xl font-bold mt-2 text-indigo-400 font-mono">4.2 hrs</h3>
-                    <span class="text-xs text-slate-500 mt-2 inline-block">Fast-track arbitration</span>
-                </div>
-            </div>
+            <p id="status" class="text-sm text-slate-400">Sign in with your admin account to load dispute records.</p>
 
-            <!-- Filter Toolbar & Search -->
-            <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col sm:flex-row justify-between items-center gap-4">
-                <div class="flex items-center space-x-2 w-full sm:w-auto">
-                    <div class="relative w-full sm:w-80">
-                        <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                        <input type="text" placeholder="Search by Ticket ID, User, or RPID..." class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+            <div id="content" class="space-y-8 hidden">
+                <!-- Live Metrics Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
+                        <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Active Disputes</p>
+                        <h3 id="kpi-active" class="text-3xl font-bold mt-2 text-amber-400">0</h3>
+                        <span class="text-xs text-slate-500 mt-2 inline-block">Requires administrative action</span>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
+                        <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Pending Investigation</p>
+                        <h3 id="kpi-investigating" class="text-3xl font-bold mt-2 text-cyan-400">0</h3>
+                        <span class="text-xs text-cyan-400 mt-2 inline-block">Awaiting RPID / ledger check</span>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
+                        <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Resolved This Month</p>
+                        <h3 id="kpi-resolved" class="text-3xl font-bold mt-2 text-emerald-400">0</h3>
+                        <span id="kpi-resolved-note" class="text-xs text-emerald-400 mt-2 inline-block">0.0% resolution rate</span>
+                    </div>
+                    <div class="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-sm">
+                        <p class="text-xs font-mono uppercase tracking-wider text-slate-400">Disputed Amount</p>
+                        <h3 id="kpi-amount" class="text-3xl font-bold mt-2 text-indigo-400 font-mono">KES 0</h3>
+                        <span id="kpi-amount-note" class="text-xs text-slate-500 mt-2 inline-block">Across open tickets</span>
                     </div>
                 </div>
-                <div class="flex items-center space-x-3 w-full sm:w-auto justify-end">
-                    <select class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
-                        <option>All Statuses</option>
-                        <option>Pending</option>
-                        <option>Investigating</option>
-                        <option>Resolved</option>
-                        <option>Rejected</option>
-                    </select>
-                    <select class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
-                        <option>All Channels</option>
-                        <option>Classic Bluetooth</option>
-                        <option>BLE (Beacon)</option>
-                        <option>Ultrasound</option>
-                        <option>WiFi SSID</option>
-                    </select>
+
+                <!-- Filter Toolbar & Search -->
+                <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-col sm:flex-row justify-between items-center gap-4">
+                    <div class="flex items-center space-x-2 w-full sm:w-auto">
+                        <div class="relative w-full sm:w-80">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input id="dispute-search" type="text" placeholder="Search by Ticket ID, User, Merchant, or RPID..." class="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500">
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-3 w-full sm:w-auto justify-end">
+                        <select id="status-filter" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
+                            <option value="ALL">All Statuses</option>
+                            <option value="PENDING">Pending</option>
+                            <option value="INVESTIGATING">Investigating</option>
+                            <option value="RESOLVED">Resolved</option>
+                            <option value="REFUNDED">Refunded</option>
+                            <option value="REJECTED">Rejected</option>
+                        </select>
+                        <select id="channel-filter" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-indigo-500">
+                            <option value="ALL">All Channels</option>
+                            <option value="QUADC">Quad-Channel Engine</option>
+                            <option value="RPID">RPID Handshake</option>
+                            <option value="MPESA">M-Pesa / Settlement</option>
+                        </select>
+                    </div>
                 </div>
-            </div>
 
-            <!-- Disputes Table Section -->
-            <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-                <div class="px-6 py-4 border-b border-slate-800 flex justify-between items-center">
-                    <h3 class="font-bold text-base">Recent Dispute Tickets</h3>
-                    <span class="text-xs text-slate-400 font-mono">Showing 1-5 of 14 active cases</span>
-                </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="border-b border-slate-800 text-xs font-mono text-slate-400 bg-slate-950/50">
-                                <th class="px-6 py-4">Ticket ID</th>
-                                <th class="px-6 py-4">Customer / Merchant</th>
-                                <th class="px-6 py-4">Channel Type</th>
-                                <th class="px-6 py-4">Issue Description</th>
-                                <th class="px-6 py-4">Amount</th>
-                                <th class="px-6 py-4">Status</th>
-                                <th class="px-6 py-4 text-right">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-800 text-xs">
-                            <tr class="hover:bg-slate-800/40 transition">
-                                <td class="px-6 py-4 font-mono font-medium text-indigo-400">#DSP-9041</td>
-                                <td class="px-6 py-4">
-                                    <div class="font-medium text-slate-200">Brian Kimani</div>
-                                    <div class="text-slate-500 text-[11px]">Java House (CBD)</div>
-                                </td>
-                                <td class="px-6 py-4">
-                                    <span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded text-[10px] font-mono">BLE Beacon</span>
-                                </td>
-                                <td class="px-6 py-4 text-slate-300">Double charged on proximity handshake</td>
-                                <td class="px-6 py-4 font-mono font-semibold text-slate-200">KES 650</td>
-                                <td class="px-6 py-4">
-                                    <span class="bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2.5 py-1 rounded-full text-[10px] font-medium">Pending Review</span>
-                                </td>
-                                <td class="px-6 py-4 text-right">
-                                    <button class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg transition font-medium">Resolve</button>
-                                </td>
-                            </tr>
-
-                            <tr class="hover:bg-slate-800/40 transition">
-                                <td class="px-6 py-4 font-mono font-medium text-indigo-400">#DSP-9038</td>
-                                <td class="px-6 py-4">
-                                    <div class="font-medium text-slate-200">Amina Omondi</div>
-                                    <div class="text-slate-500 text-[11px]">QuickMart Supermarket</div>
-                                </td>
-                                <td class="px-6 py-4">
-                                    <span class="bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 px-2 py-0.5 rounded text-[10px] font-mono">Ultrasound</span>
-                                </td>
-                                <td class="px-6 py-4 text-slate-300">Handshake timeout / Wallet deducted</td>
-                                <td class="px-6 py-4 font-mono font-semibold text-slate-200">KES 2,400</td>
-                                <td class="px-6 py-4">
-                                    <span class="bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 px-2.5 py-1 rounded-full text-[10px] font-medium">Investigating</span>
-                                </td>
-                                <td class="px-6 py-4 text-right">
-                                    <button class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg transition font-medium">Inspect</button>
-                                </td>
-                            </tr>
-
-                            <tr class="hover:bg-slate-800/40 transition">
-                                <td class="px-6 py-4 font-mono font-medium text-indigo-400">#DSP-9032</td>
-                                <td class="px-6 py-4">
-                                    <div class="font-medium text-slate-200">Kevin Mutua</div>
-                                    <div class="text-slate-500 text-[11px]">Artcaffé Express</div>
-                                </td>
-                                <td class="px-6 py-4">
-                                    <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded text-[10px] font-mono">WiFi SSID</span>
-                                </td>
-                                <td class="px-6 py-4 text-slate-300">Unauthorized terminal ping trigger</td>
-                                <td class="px-6 py-4 font-mono font-semibold text-slate-200">KES 450</td>
-                                <td class="px-6 py-4">
-                                    <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full text-[10px] font-medium">Refunded</span>
-                                </td>
-                                <td class="px-6 py-4 text-right">
-                                    <button class="bg-slate-800 hover:bg-slate-700 text-slate-400 px-3 py-1.5 rounded-lg transition font-medium">View Log</button>
-                                </td>
-                            </tr>
-
-                            <tr class="hover:bg-slate-800/40 transition">
-                                <td class="px-6 py-4 font-mono font-medium text-indigo-400">#DSP-9029</td>
-                                <td class="px-6 py-4">
-                                    <div class="font-medium text-slate-200">Sarah Wanjiru</div>
-                                    <div class="text-slate-500 text-[11px]">TotalEnergies Station</div>
-                                </td>
-                                <td class="px-6 py-4">
-                                    <span class="bg-purple-500/10 text-purple-400 border border-purple-500/20 px-2 py-0.5 rounded text-[10px] font-mono">Classic Bt</span>
-                                </td>
-                                <td class="px-6 py-4 text-slate-300">Merchant failed to confirm token transmission</td>
-                                <td class="px-6 py-4 font-mono font-semibold text-slate-200">KES 1,800</td>
-                                <td class="px-6 py-4">
-                                    <span class="bg-rose-500/10 text-rose-400 border border-rose-500/20 px-2.5 py-1 rounded-full text-[10px] font-medium">Rejected</span>
-                                </td>
-                                <td class="px-6 py-4 text-right">
-                                    <button class="bg-slate-800 hover:bg-slate-700 text-slate-400 px-3 py-1.5 rounded-lg transition font-medium">Details</button>
-                                </td>
-                            </tr>
-
-                            <tr class="hover:bg-slate-800/40 transition">
-                                <td class="px-6 py-4 font-mono font-medium text-indigo-400">#DSP-9024</td>
-                                <td class="px-6 py-4">
-                                    <div class="font-medium text-slate-200">David Kiprono</div>
-                                    <div class="text-slate-500 text-[11px]">Naivas Supermarket</div>
-                                </td>
-                                <td class="px-6 py-4">
-                                    <span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded text-[10px] font-mono">BLE Beacon</span>
-                                </td>
-                                <td class="px-6 py-4 text-slate-300">Incorrect RPID mapping during peak hours</td>
-                                <td class="px-6 py-4 font-mono font-semibold text-slate-200">KES 3,200</td>
-                                <td class="px-6 py-4">
-                                    <span class="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2.5 py-1 rounded-full text-[10px] font-medium">Resolved</span>
-                                </td>
-                                <td class="px-6 py-4 text-right">
-                                    <button class="bg-slate-800 hover:bg-slate-700 text-slate-400 px-3 py-1.5 rounded-lg transition font-medium">View Log</button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <div class="px-6 py-4 border-t border-slate-800 flex justify-between items-center text-xs text-slate-500">
-                    <span>Integrating with Firebase Cloud Functions audit trail</span>
-                    <div class="flex space-x-2">
-                        <button class="px-3 py-1 bg-slate-800 text-slate-300 rounded hover:bg-slate-700 transition">Previous</button>
-                        <button class="px-3 py-1 bg-indigo-600 text-white rounded hover:bg-indigo-500 transition">Next</button>
+                <!-- Disputes Table Section -->
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+                    <div class="px-6 py-4 border-b border-slate-800 flex justify-between items-center">
+                        <h3 class="font-bold text-base">Live Dispute Tickets</h3>
+                        <span id="table-range-label" class="text-xs text-slate-400 font-mono">0 tickets</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-slate-800 text-xs font-mono text-slate-400 bg-slate-950/50">
+                                    <th class="px-6 py-4">Ticket ID</th>
+                                    <th class="px-6 py-4">Customer / Merchant</th>
+                                    <th class="px-6 py-4">Channel / Ref</th>
+                                    <th class="px-6 py-4">Issue Description</th>
+                                    <th class="px-6 py-4">Amount</th>
+                                    <th class="px-6 py-4">Status</th>
+                                    <th class="px-6 py-4 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="disputes-tbody" class="divide-y divide-slate-800 text-xs">
+                                <tr>
+                                    <td colspan="7" class="px-6 py-8 text-center text-slate-500">Connecting to Firestore...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="px-6 py-4 border-t border-slate-800 flex justify-between items-center text-xs text-slate-500">
+                        <span>Synced live with Firestore `disputes` collection</span>
+                        <div class="flex items-center space-x-2">
+                            <button id="prev-page-btn" type="button" class="px-3 py-1 bg-slate-800 text-slate-300 rounded hover:bg-slate-700 disabled:opacity-40 transition">Previous</button>
+                            <span id="page-indicator" class="font-mono text-slate-400 px-1">Page 1</span>
+                            <button id="next-page-btn" type="button" class="px-3 py-1 bg-indigo-600 text-white rounded hover:bg-indigo-500 disabled:opacity-40 transition">Next</button>
+                        </div>
                     </div>
                 </div>
             </div>
-
         </div>
     </main>
 
-    <!-- Script Initialization -->
+    <!-- New Dispute Ticket Modal -->
+    <div id="new-dispute-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-white">Create Dispute Ticket</h2>
+                <button id="close-dispute-modal" type="button" class="text-slate-400 hover:text-white text-sm font-semibold">✕</button>
+            </div>
+            <p id="dispute-modal-error" class="text-xs text-rose-400 font-medium hidden"></p>
+            <form id="new-dispute-form" class="space-y-3">
+                <div>
+                    <label for="dispute-customer" class="block text-xs font-semibold text-slate-400 mb-1">Customer Name / ID</label>
+                    <input id="dispute-customer" type="text" required placeholder="e.g. Brian Kimani" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label for="dispute-merchant" class="block text-xs font-semibold text-slate-400 mb-1">Merchant Name / ID</label>
+                    <input id="dispute-merchant" type="text" required placeholder="e.g. Java House" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="dispute-amount" class="block text-xs font-semibold text-slate-400 mb-1">Amount (KES)</label>
+                        <input id="dispute-amount" type="number" min="0" step="0.01" required placeholder="650" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label for="dispute-channel" class="block text-xs font-semibold text-slate-400 mb-1">Channel Tag</label>
+                        <input id="dispute-channel" type="text" value="Quad-Channel Engine" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                    </div>
+                </div>
+                <div>
+                    <label for="dispute-reason" class="block text-xs font-semibold text-slate-400 mb-1">Issue Description</label>
+                    <textarea id="dispute-reason" rows="2" required placeholder="Describe the proximity payment discrepancy..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"></textarea>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                    Submit Dispute Ticket
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Admin Login Modal -->
+    <div id="login-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-white">BlinknPay Admin Sign In</h2>
+                <button id="close-login-modal" type="button" class="text-slate-400 hover:text-white text-sm font-semibold">✕</button>
+            </div>
+            <p id="login-modal-error" class="text-xs text-rose-400 font-medium hidden"></p>
+            <form id="email-login-form" class="space-y-3">
+                <div>
+                    <label for="login-email" class="block text-xs font-semibold text-slate-400 mb-1">Admin Email</label>
+                    <input id="login-email" type="email" required placeholder="erickogola4@gmail.com" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label for="login-password" class="block text-xs font-semibold text-slate-400 mb-1">Password</label>
+                    <input id="login-password" type="password" required placeholder="••••••••" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                    Sign in with Email
+                </button>
+            </form>
+            <div class="pt-2 border-t border-slate-800">
+                <button id="google-signin-btn" type="button" class="w-full py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 text-xs font-semibold transition">
+                    Continue with Google
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
-        // Initialize Lucide icons
-        lucide.createIcons();
+        const NAV_ITEMS = [
+            ["index.html", "layout-dashboard", "Overview"],
+            ["merchant.html", "store", "Merchants"],
+            ["user.html", "user-check", "Registered Users"],
+            ["customer.html", "users", "Users Sessions"],
+            ["rpids.html", "radio", "Quad-Channel RPIDs"],
+            ["wallets.html", "wallet", "Wallet Ledgers"],
+            ["revenue.html", "banknote", "Revenue"],
+            ["ledger.html", "book-open", "Ledger Entries"],
+            ["analytics.html", "bar-chart-3", "Analytics"],
+            ["node.html", "cpu", "Hardware Nodes"],
+            ["disputes.html", "alert-triangle", "Disputes"],
+            ["settings.html", "settings", "Settings"]
+        ];
+
+        function renderSidebar() {
+            const nav = document.getElementById("nav");
+            if (!nav) return;
+            nav.innerHTML = NAV_ITEMS.map(([href, icon, label]) => {
+                const isActive = href === "disputes.html";
+                return `<a href="${href}" class="flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition ${
+                    isActive
+                        ? "bg-indigo-600/10 text-indigo-400 border border-indigo-500/20"
+                        : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                }"><i data-lucide="${icon}" class="w-5 h-5 shrink-0"></i><span>${label}</span></a>`;
+            }).join("");
+            if (window.lucide) lucide.createIcons();
+        }
+        renderSidebar();
+
+        if (!firebase.apps.length) {
+            firebase.initializeApp({
+                apiKey: "AIzaSyDZ2KbE7RjpjfVaktZtGktoVVEbTT26PKE",
+                authDomain: "blinknpay.firebaseapp.com",
+                databaseURL: "https://blinknpay-default-rtdb.europe-west1.firebasedatabase.app",
+                projectId: "blinknpay",
+                storageBucket: "blinknpay.appspot.com",
+                messagingSenderId: "358623370620",
+                appId: "1:358623370620:web:9951ca49e4fdbcc66318f9",
+                measurementId: "G-8GGMZB1T04"
+            });
+        }
+
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+        const $ = (id) => document.getElementById(id);
+        const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+        const money = (n) => "KES " + (Number(n) || 0).toLocaleString("en-KE", { maximumFractionDigits: 2 });
+        const monthFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit" });
+
+        function toDate(val) {
+            if (!val) return null;
+            if (typeof val.toDate === "function") return val.toDate();
+            if (val.seconds !== undefined) return new Date(val.seconds * 1000);
+            if (typeof val === "number") return new Date(val < 1e12 ? val * 1000 : val);
+            const d = new Date(val);
+            return Number.isNaN(d.getTime()) ? null : d;
+        }
+
+        const PAGE_SIZE = 10;
+        let disputes = [];
+        let currentPage = 1;
+        let unsubscribeDisputes = null;
+
+        function setDisputeIndicator(mode) {
+            const label = $("sidebar-dispute-label");
+            const dot = $("sidebar-dispute-dot");
+            if (mode === "live") {
+                if (label) label.textContent = "Dispute Engine Live";
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse";
+            } else if (mode === "error") {
+                if (label) label.textContent = "Sync Error";
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-rose-500";
+            } else {
+                if (label) label.textContent = "Awaiting Sign-In";
+                if (dot) dot.className = "w-2 h-2 rounded-full bg-slate-500";
+            }
+        }
+
+        function normalizeStatus(raw) {
+            const s = String(raw || "PENDING").trim().toUpperCase();
+            if (s.includes("INVESTIGAT")) return "INVESTIGATING";
+            if (s.includes("REFUND")) return "REFUNDED";
+            if (s.includes("RESOLV") || s.includes("CLOSE") || s.includes("SETTL")) return "RESOLVED";
+            if (s.includes("REJECT") || s.includes("DENI")) return "REJECTED";
+            return "PENDING";
+        }
+
+        function statusBadge(normStatus) {
+            const map = {
+                PENDING: ["Pending Review", "bg-amber-500/10 text-amber-400 border-amber-500/20"],
+                INVESTIGATING: ["Investigating", "bg-cyan-500/10 text-cyan-400 border-cyan-500/20"],
+                RESOLVED: ["Resolved", "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"],
+                REFUNDED: ["Refunded", "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"],
+                REJECTED: ["Rejected", "bg-rose-500/10 text-rose-400 border-rose-500/20"]
+            };
+            const [text, cls] = map[normStatus] || map.PENDING;
+            return `<span class="${cls} border px-2.5 py-1 rounded-full text-[10px] font-medium">${esc(text)}</span>`;
+        }
+
+        function updateMetrics() {
+            const currentMonth = monthFormat.format(new Date());
+            const activeItems = disputes.filter((d) => ["PENDING", "INVESTIGATING"].includes(d.normStatus));
+            const investigatingItems = disputes.filter((d) => d.normStatus === "INVESTIGATING");
+            const resolvedMonthItems = disputes.filter((d) => {
+                if (!["RESOLVED", "REFUNDED"].includes(d.normStatus)) return false;
+                const dt = d.resolvedAt || d.updatedAt || d.createdAt;
+                return dt ? monthFormat.format(dt) === currentMonth : true;
+            });
+            const closedTotal = disputes.filter((d) => ["RESOLVED", "REFUNDED", "REJECTED"].includes(d.normStatus)).length;
+            const rate = disputes.length ? ((closedTotal / disputes.length) * 100).toFixed(1) : "0.0";
+            const openAmount = activeItems.reduce((sum, d) => sum + d.amount, 0);
+
+            $("kpi-active").textContent = activeItems.length.toLocaleString("en-KE");
+            $("kpi-investigating").textContent = investigatingItems.length.toLocaleString("en-KE");
+            $("kpi-resolved").textContent = resolvedMonthItems.length.toLocaleString("en-KE");
+            $("kpi-resolved-note").textContent = `${rate}% closed across ${disputes.length} tickets`;
+            $("kpi-amount").textContent = money(openAmount);
+            $("kpi-amount-note").textContent = `${activeItems.length} active ticket${activeItems.length === 1 ? "" : "s"}`;
+        }
+
+        function getFilteredDisputes() {
+            const q = ($("dispute-search")?.value || "").trim().toLowerCase();
+            const statusVal = $("status-filter")?.value || "ALL";
+            const channelVal = $("channel-filter")?.value || "ALL";
+
+            return disputes.filter((d) => {
+                if (statusVal !== "ALL" && d.normStatus !== statusVal) return false;
+                if (channelVal !== "ALL") {
+                    const chUpper = d.channel.toUpperCase();
+                    if (channelVal === "QUADC" && !/QUAD|BLINKSYNC|PROXIMITY/.test(chUpper)) return false;
+                    if (channelVal === "RPID" && !/RPID|HANDSHAKE/.test(chUpper)) return false;
+                    if (channelVal === "MPESA" && !/MPESA|M-PESA|SETTLE|PAYOUT/.test(chUpper)) return false;
+                }
+                if (!q) return true;
+                const hay = `${d.ticketCode} ${d.id} ${d.customer} ${d.merchant} ${d.rpid} ${d.description} ${d.channel}`.toLowerCase();
+                return hay.includes(q);
+            });
+        }
+
+        window.updateDisputeStatus = async function(docId, nextStatus) {
+            if (!auth.currentUser) return;
+            try {
+                const payload = {
+                    status: nextStatus,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    updatedBy: auth.currentUser.email || auth.currentUser.uid
+                };
+                if (nextStatus === "RESOLVED" || nextStatus === "REFUNDED") {
+                    payload.resolvedAt = firebase.firestore.FieldValue.serverTimestamp();
+                }
+                await db.collection("disputes").doc(docId).update(payload);
+            } catch (err) {
+                console.error("Failed to update dispute status:", err);
+                alert("Could not update dispute status: " + err.message);
+            }
+        };
+
+        function renderTable() {
+            const filtered = getFilteredDisputes();
+            const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+            if (currentPage > totalPages) currentPage = totalPages;
+
+            const startIdx = (currentPage - 1) * PAGE_SIZE;
+            const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+            const tbody = $("disputes-tbody");
+
+            $("table-range-label").textContent = filtered.length
+                ? `Showing ${startIdx + 1}-${startIdx + pageItems.length} of ${filtered.length} tickets`
+                : "0 tickets";
+            $("page-indicator").textContent = `Page ${currentPage} of ${totalPages}`;
+            $("prev-page-btn").disabled = currentPage <= 1;
+            $("next-page-btn").disabled = currentPage >= totalPages;
+
+            if (pageItems.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-6 py-8 text-center text-slate-500">No dispute tickets found.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = pageItems.map((d) => {
+                const isOpen = ["PENDING", "INVESTIGATING"].includes(d.normStatus);
+                const actionButtons = isOpen
+                    ? `<div class="inline-flex items-center gap-1.5">
+                            ${d.normStatus === "PENDING" ? `<button type="button" onclick="updateDisputeStatus('${esc(d.id)}', 'INVESTIGATING')" class="bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/20 px-2.5 py-1.5 rounded-lg transition font-medium">Investigate</button>` : ""}
+                            <button type="button" onclick="updateDisputeStatus('${esc(d.id)}', 'RESOLVED')" class="bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/20 px-2.5 py-1.5 rounded-lg transition font-medium">Resolve</button>
+                            <button type="button" onclick="updateDisputeStatus('${esc(d.id)}', 'REJECTED')" class="bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20 px-2.5 py-1.5 rounded-lg transition font-medium">Reject</button>
+                       </div>`
+                    : `<span class="text-slate-500 font-mono text-[11px]">Closed</span>`;
+
+                return `
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <td class="px-6 py-4 font-mono font-medium text-indigo-400">
+                            <div>${esc(d.ticketCode)}</div>
+                            ${d.createdAt ? `<span class="block text-[10px] text-slate-500">${esc(d.createdAt.toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi", day: "numeric", month: "short" }))}</span>` : ""}
+                        </td>
+                        <td class="px-6 py-4">
+                            <div class="font-medium text-slate-200">${esc(d.customer)}</div>
+                            <div class="text-slate-500 text-[11px]">${esc(d.merchant)}</div>
+                        </td>
+                        <td class="px-6 py-4">
+                            <span class="bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded text-[10px] font-mono">${esc(d.channel)}</span>
+                            ${d.rpid ? `<span class="block text-[10px] font-mono text-slate-500 mt-1">${esc(d.rpid)}</span>` : ""}
+                        </td>
+                        <td class="px-6 py-4 text-slate-300 max-w-xs">${esc(d.description)}</td>
+                        <td class="px-6 py-4 font-mono font-semibold text-slate-200">${money(d.amount)}</td>
+                        <td class="px-6 py-4">${statusBadge(d.normStatus)}</td>
+                        <td class="px-6 py-4 text-right whitespace-nowrap">${actionButtons}</td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
+        $("dispute-search")?.addEventListener("input", () => { currentPage = 1; renderTable(); });
+        $("status-filter")?.addEventListener("change", () => { currentPage = 1; renderTable(); });
+        $("channel-filter")?.addEventListener("change", () => { currentPage = 1; renderTable(); });
+        $("prev-page-btn")?.addEventListener("click", () => { if (currentPage > 1) { currentPage--; renderTable(); } });
+        $("next-page-btn")?.addEventListener("click", () => { currentPage++; renderTable(); });
+
+        function stopDisputeListener() {
+            if (typeof unsubscribeDisputes === "function") {
+                unsubscribeDisputes();
+                unsubscribeDisputes = null;
+            }
+            disputes = [];
+            currentPage = 1;
+            $("content").classList.add("hidden");
+            $("new-dispute-btn").classList.add("hidden");
+            $("disputes-tbody").innerHTML = "";
+            $("status").textContent = "Sign in with your admin account to load dispute records.";
+            $("status").className = "text-sm text-slate-400";
+            $("status").classList.remove("hidden");
+            $("stream-status").textContent = "Sign in with your admin account to review live dispute tickets";
+            setDisputeIndicator("signed-out");
+        }
+
+        function startDisputeListener() {
+            stopDisputeListener();
+            $("status").textContent = "Syncing live disputes from Firestore...";
+            $("status").className = "text-sm text-slate-400";
+            $("status").classList.remove("hidden");
+            $("new-dispute-btn").classList.remove("hidden");
+
+            unsubscribeDisputes = db.collection("disputes").onSnapshot((snap) => {
+                disputes = snap.docs.map((docSnap) => {
+                    const raw = docSnap.data() || {};
+                    const createdAt = toDate(raw.createdAt || raw.timestamp);
+                    const updatedAt = toDate(raw.updatedAt);
+                    const resolvedAt = toDate(raw.resolvedAt);
+                    return {
+                        id: docSnap.id,
+                        ticketCode: raw.ticketId || raw.ticketNumber || raw.reference || `#${docSnap.id.slice(0, 8).toUpperCase()}`,
+                        customer: raw.customerName || raw.customer || raw.userName || raw.customerId || raw.userId || "Unknown Customer",
+                        merchant: raw.merchantName || raw.merchant || raw.businessName || raw.merchantId || "Unknown Merchant",
+                        channel: raw.channel || raw.channelProfile || "Quad-Channel Engine",
+                        rpid: raw.rpid || raw.transactionId || raw.txId || "",
+                        description: raw.reason || raw.description || raw.issue || raw.notes || "Transaction inquiry",
+                        amount: Number(raw.amount ?? raw.disputedAmount ?? 0) || 0,
+                        normStatus: normalizeStatus(raw.status),
+                        createdAt,
+                        updatedAt,
+                        resolvedAt
+                    };
+                }).sort((a, b) => (b.createdAt ? b.createdAt.getTime() : 0) - (a.createdAt ? a.createdAt.getTime() : 0));
+
+                updateMetrics();
+                renderTable();
+                $("status").classList.add("hidden");
+                $("content").classList.remove("hidden");
+                setDisputeIndicator("live");
+                $("stream-status").textContent = `Live · ${disputes.length} ticket${disputes.length === 1 ? "" : "s"} · updated ${new Date().toLocaleTimeString("en-KE", { timeZone: "Africa/Nairobi" })}`;
+            }, (err) => {
+                console.error("Failed to sync disputes:", err);
+                setDisputeIndicator("error");
+                $("status").textContent = `Could not load disputes: ${err.message}`;
+                $("status").className = "text-sm text-rose-400 font-medium";
+                $("status").classList.remove("hidden");
+            });
+        }
+
+        // ----- New Dispute Modal -----
+        const disputeModal = $("new-dispute-modal");
+        const disputeModalError = $("dispute-modal-error");
+
+        function openDisputeModal() {
+            disputeModalError.textContent = "";
+            disputeModalError.classList.add("hidden");
+            disputeModal.classList.remove("hidden");
+            disputeModal.classList.add("flex");
+            $("dispute-customer").focus();
+        }
+
+        function closeDisputeModal() {
+            disputeModal.classList.add("hidden");
+            disputeModal.classList.remove("flex");
+        }
+
+        $("new-dispute-btn").onclick = openDisputeModal;
+        $("close-dispute-modal").onclick = closeDisputeModal;
+        disputeModal.onclick = (e) => { if (e.target === disputeModal) closeDisputeModal(); };
+
+        $("new-dispute-form").onsubmit = async (e) => {
+            e.preventDefault();
+            if (!auth.currentUser) return;
+            disputeModalError.textContent = "";
+            disputeModalError.classList.add("hidden");
+            try {
+                const suffix = Math.floor(1000 + Math.random() * 9000);
+                await db.collection("disputes").add({
+                    ticketId: `#DSP-${suffix}`,
+                    customerName: $("dispute-customer").value.trim(),
+                    merchantName: $("dispute-merchant").value.trim(),
+                    amount: Number($("dispute-amount").value) || 0,
+                    channel: $("dispute-channel").value.trim() || "Quad-Channel Engine",
+                    reason: $("dispute-reason").value.trim(),
+                    status: "PENDING",
+                    createdBy: auth.currentUser.email || auth.currentUser.uid,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                $("new-dispute-form").reset();
+                $("dispute-channel").value = "Quad-Channel Engine";
+                closeDisputeModal();
+            } catch (err) {
+                disputeModalError.textContent = err.message || "Could not create ticket.";
+                disputeModalError.classList.remove("hidden");
+            }
+        };
+
+        // ----- Auth Modal & Session -----
+        const loginModal = $("login-modal");
+        const loginError = $("login-modal-error");
+        const authButton = $("auth-button");
+
+        function openLoginModal() {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            loginModal.classList.remove("hidden");
+            loginModal.classList.add("flex");
+            $("login-email").focus();
+        }
+
+        function closeLoginModal() {
+            loginModal.classList.add("hidden");
+            loginModal.classList.remove("flex");
+        }
+
+        $("close-login-modal").onclick = closeLoginModal;
+        loginModal.onclick = (e) => { if (e.target === loginModal) closeLoginModal(); };
+
+        $("email-login-form").onsubmit = async (e) => {
+            e.preventDefault();
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await auth.signInWithEmailAndPassword($("login-email").value.trim(), $("login-password").value);
+                closeLoginModal();
+                $("login-password").value = "";
+            } catch (err) {
+                loginError.textContent = err.message || "Sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        };
+
+        $("google-signin-btn").onclick = async () => {
+            loginError.textContent = "";
+            loginError.classList.add("hidden");
+            try {
+                await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+                closeLoginModal();
+            } catch (err) {
+                loginError.textContent = err.message || "Google sign-in failed.";
+                loginError.classList.remove("hidden");
+            }
+        };
+
+        authButton.onclick = () => auth.currentUser ? auth.signOut() : openLoginModal();
+
+        auth.onAuthStateChanged((user) => {
+            if (user) {
+                authButton.textContent = "Sign out";
+                startDisputeListener();
+            } else {
+                authButton.textContent = "Sign in";
+                stopDisputeListener();
+            }
+        });
+
+        document.addEventListener("DOMContentLoaded", () => {
+            if (window.lucide) lucide.createIcons();
+        });
     </script>
 </body>
 </html>
